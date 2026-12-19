@@ -1,8 +1,0 @@
-{
-  "framework": "deepeval",
-  "provider": "gemini",
-  "judge_provider": "ollama",
-  "faithfulness": null,
-  "graded": 0,
-  "ungraded": 40
-}
