@@ -1,4 +1,4 @@
-# Roxa v2 Backend — Python 3.12 + FastAPI
+# YXOR v2 Backend — Python 3.12 + FastAPI
 # Core API & Validation
 fastapi>=0.115,<1.0
 uvicorn[standard]>=0.30,<1.0

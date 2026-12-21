@@ -17,7 +17,7 @@ import {
   Wifi,
   X,
 } from "lucide-react";
-import { roxaApi, WS_BASE } from "@/lib/api";
+import { yxorApi, WS_BASE } from "@/lib/api";
 import type {
   ActiveMode,
   ChatMessage,
@@ -87,7 +87,7 @@ export function LiveChatView({
     setModerationWarning(null);
     setPartnerTyping(false);
 
-    roxaApi
+    yxorApi
       .listMessages(viewerId, activeMatch.id)
       .then((list) => {
         if (!closed) setMessages(list);
@@ -128,7 +128,7 @@ export function LiveChatView({
             setPartnerTyping(Boolean(payload.is_typing));
           } else if (payload.type === "moderation_blocked") {
             setModerationWarning(
-              `Roxa Safety Moderation Agent blocked message: ${payload.reason}`
+              `YXOR Safety Moderation Agent blocked message: ${payload.reason}`
             );
           }
         } catch {
@@ -152,7 +152,7 @@ export function LiveChatView({
   useEffect(() => {
     if (!activeMatch) return;
     let cancelled = false;
-    roxaApi
+    yxorApi
       .getChatPacing(viewerId, activeMatch.id)
       .then((p) => {
         if (!cancelled) setPacing(p);
@@ -175,7 +175,7 @@ export function LiveChatView({
     async function fetchWingman() {
       try {
         setLoadingWingman(true);
-        const res = await roxaApi.getWingman(
+        const res = await yxorApi.getWingman(
           viewerId,
           activeMatch!.partner.user_id,
           activeMatch!.id
@@ -233,7 +233,7 @@ export function LiveChatView({
     }
 
     try {
-      const saved = await roxaApi.sendMessageRest(
+      const saved = await yxorApi.sendMessageRest(
         viewerId,
         activeMatch.id,
         trimmed,
@@ -254,7 +254,7 @@ export function LiveChatView({
   async function handlePreviewWingmanAudio(text: string, key: string) {
     try {
       setPlayingVoiceIdx(key);
-      const res = await roxaApi.previewWingmanVoiceOpener(viewerId, text);
+      const res = await yxorApi.previewWingmanVoiceOpener(viewerId, text);
       const audio = new Audio(`data:audio/wav;base64,${res.audio_wav_base64}`);
       audio.onended = () => setPlayingVoiceIdx(null);
       await audio.play();
@@ -267,7 +267,7 @@ export function LiveChatView({
     if (!activeMatch) return;
     try {
       setPlayingVoiceIdx(msgId);
-      const res = await roxaApi.getMessageVoicePreview(
+      const res = await yxorApi.getMessageVoicePreview(
         viewerId,
         activeMatch.id,
         msgId
@@ -284,7 +284,7 @@ export function LiveChatView({
     if (!activeMatch || sendingCheckin) return;
     try {
       setSendingCheckin(true);
-      const saved = await roxaApi.sendVoiceCheckin(viewerId, activeMatch.id, {
+      const saved = await yxorApi.sendVoiceCheckin(viewerId, activeMatch.id, {
         action,
         duration_minutes: 5,
         topic_hook: pacing?.suggested_checkin_topic || "",
@@ -305,7 +305,7 @@ export function LiveChatView({
     if (!activeMatch) return;
     try {
       setLoadingRecap(true);
-      const res = await roxaApi.recapChat(viewerId, activeMatch.id);
+      const res = await yxorApi.recapChat(viewerId, activeMatch.id);
       setRecap(res);
     } catch {
       // ignore

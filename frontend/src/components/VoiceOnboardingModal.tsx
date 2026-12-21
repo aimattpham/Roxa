@@ -12,7 +12,7 @@ import {
   Volume2,
   X,
 } from "lucide-react";
-import { roxaApi, WS_BASE } from "@/lib/api";
+import { yxorApi, WS_BASE } from "@/lib/api";
 import type {
   ActiveMode,
   ExtractedVibeDNA,
@@ -173,7 +173,7 @@ export function VoiceOnboardingModal({
             ]);
             setBusy(false);
           } else if (msg.type === "moderation_blocked") {
-            setError(`Roxa Safety Guard blocked turn: ${msg.reason}`);
+            setError(`YXOR Safety Guard blocked turn: ${msg.reason}`);
             setBusy(false);
           } else if (msg.type === "onboarding_complete" && msg.result) {
             const res = msg.result as OnboardingCompleteResponse;
@@ -193,7 +193,7 @@ export function VoiceOnboardingModal({
       ws.onerror = () => {
         // Fallback to REST session start if WS unavailable
         if (!cancelled && turns.length === 0) {
-          roxaApi
+          yxorApi
             .startOnboarding(viewerId, activeMode)
             .then((s) => {
               if (cancelled) return;
@@ -359,7 +359,7 @@ export function VoiceOnboardingModal({
       return;
     }
     try {
-      const res = await roxaApi.submitOnboardingTurn(viewerId, {
+      const res = await yxorApi.submitOnboardingTurn(viewerId, {
         session_id: sessionId,
         audio_wav_base64: wavPayload,
         transcript: transcriptText.trim(),
@@ -404,7 +404,7 @@ export function VoiceOnboardingModal({
       return;
     }
     try {
-      const res = await roxaApi.completeOnboarding(viewerId, {
+      const res = await yxorApi.completeOnboarding(viewerId, {
         session_id: sessionId,
         store_audio_consent: storeAudioConsent,
         store_excerpts_consent: storeExcerptsConsent,
@@ -617,7 +617,7 @@ export function VoiceOnboardingModal({
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-300">
                     <CheckCircle2 className="h-4 w-4" />
-                    Dual Vectors Embedded in Qdrant (`roxa_vibes`, 384-dim Cosine)
+                    Dual Vectors Embedded in Qdrant (`yxor_vibes`, 384-dim Cosine)
                   </span>
                   <span className="inline-flex items-center gap-1 text-[11px] text-zinc-400">
                     <Cpu className="h-3.5 w-3.5 text-violet-400" />

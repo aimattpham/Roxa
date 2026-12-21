@@ -1,4 +1,4 @@
-"""Strict Pydantic v2 schemas for all Roxa 3.0 FastAPI requests and responses."""
+"""Strict Pydantic v2 schemas for all YXOR 3.0 FastAPI requests and responses."""
 from __future__ import annotations
 
 from datetime import datetime

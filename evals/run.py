@@ -1,6 +1,6 @@
-"""Roxa 3.0 Multi-Agent & Voice Vibe Eval Harness Runner.
+"""YXOR 3.0 Multi-Agent & Voice Vibe Eval Harness Runner.
 
-Evaluates `evals/golden.jsonl` across all 5 Roxa 3.0 production tasks:
+Evaluates `evals/golden.jsonl` across all 5 YXOR 3.0 production tasks:
 1. `compatibility` (`CompatibilityReport` via `structured.py`)
 2. `icebreaker` (`IcebreakerPack` via `structured.py`)
 3. `persona_extraction` (`ExtractedVibeDNA` from spoken onboarding transcripts)
@@ -127,7 +127,7 @@ def evaluate_provider(
     golden_path: Path | None = None,
     pricing_model_hint: str | None = None,
 ) -> dict[str, Any]:
-    """Run the 20-item Roxa 3.0 golden dataset against `provider` and return metrics."""
+    """Run the 20-item YXOR 3.0 golden dataset against `provider` and return metrics."""
     health_registry.reset()
     gpath = golden_path or (Path(__file__).resolve().parent / "golden.jsonl")
     golden = load_golden(gpath)
@@ -142,7 +142,7 @@ def evaluate_provider(
         if cfg.llm_provider == "openai"
         else cfg.anthropic_model
         if cfg.llm_provider in ("anthropic", "claude")
-        else "roxa-deterministic-v2"
+        else "yxor-deterministic-v2"
     )
 
     schema_passes = 0
@@ -379,7 +379,7 @@ def evaluate_provider(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run Roxa 3.0 Multi-Agent Evals")
+    parser = argparse.ArgumentParser(description="Run YXOR 3.0 Multi-Agent Evals")
     parser.add_argument(
         "--provider",
         default="fake",
@@ -403,7 +403,7 @@ def main() -> int:
     )
 
     print(
-        f"Roxa 3.0 Eval Run — provider={payload['provider']} model={payload['model']} "
+        f"YXOR 3.0 Eval Run — provider={payload['provider']} model={payload['model']} "
         f"(n={payload['n']})"
     )
     print("-" * 78)

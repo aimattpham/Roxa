@@ -18,9 +18,9 @@ from app.services.voice_vibe import inspect_wav
 @pytest.fixture()
 def client(tmp_path):
     audit_file = tmp_path / "safety_audit.jsonl"
-    os.environ["ROXA_AUDIT_LOG"] = str(audit_file)
+    os.environ["YXOR_AUDIT_LOG"] = str(audit_file)
     settings = Settings(
-        database_url=f"sqlite+aiosqlite:///{tmp_path / 'roxa_test.db'}",
+        database_url=f"sqlite+aiosqlite:///{tmp_path / 'yxor_test.db'}",
         redis_url="memory://",
         qdrant_url=":memory:",
         use_fake_embeddings=True,
@@ -31,14 +31,14 @@ def client(tmp_path):
     app = create_app(settings, seed_demo=True)
     with TestClient(app) as tc:
         yield tc
-    os.environ.pop("ROXA_AUDIT_LOG", None)
+    os.environ.pop("YXOR_AUDIT_LOG", None)
 
 
 def test_register_login_and_profile_update(client: TestClient) -> None:
     reg = client.post(
         "/api/v1/auth/register",
         json={
-            "email": "nia@roxa.app",
+            "email": "nia@yxor.app",
             "handle": "nia.sol",
             "password": "super-secret-password",
             "display_name": "Nia Sol",
@@ -56,7 +56,7 @@ def test_register_login_and_profile_update(client: TestClient) -> None:
 
     login = client.post(
         "/api/v1/auth/login",
-        json={"email": "nia@roxa.app", "password": "super-secret-password"},
+        json={"email": "nia@yxor.app", "password": "super-secret-password"},
     )
     assert login.status_code == 200
     assert login.json()["profile"]["display_name"] == "Nia Sol"

@@ -53,7 +53,7 @@ async function apiFetch<T>(
   return (await res.json()) as T;
 }
 
-export const roxaApi = {
+export const yxorApi = {
   getPersonas: (viewerId: string) =>
     apiFetch<Profile[]>("/api/v1/profiles/personas", viewerId),
 

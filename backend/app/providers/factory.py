@@ -1,6 +1,6 @@
 """Swappable LLM provider factory + task-based latency & hybrid routing chains.
 
-Supports Roxa 3.0 task tiers:
+Supports YXOR 3.0 task tiers:
 - `voice_fast` & `icebreaker` (Live voice interview turns & Wingman openers):
   `MLXProvider(..., enable_thinking=False)` for sub-second TTFT + streaming tokens.
 - `lightweight` (Safety/Moderation & Vibe Auto-Tagger):

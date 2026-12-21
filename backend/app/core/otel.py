@@ -60,5 +60,5 @@ def setup_opentelemetry(app: FastAPI, settings: Settings) -> None:
             return response
 
 
-def get_otel_tracer(name: str = "roxa"):
+def get_otel_tracer(name: str = "yxor"):
     return trace.get_tracer(name)

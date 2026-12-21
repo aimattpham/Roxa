@@ -10,7 +10,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { roxaApi } from "@/lib/api";
+import { yxorApi } from "@/lib/api";
 import type {
   ActiveMode,
   CompatibilityResponse,
@@ -48,10 +48,10 @@ export function CompatibilityDrawer({
         setLoading(true);
         setError(null);
         const [compatRes, personas] = await Promise.all([
-          roxaApi.analyzeCompatibility(viewerId, targetUserId!, force),
+          yxorApi.analyzeCompatibility(viewerId, targetUserId!, force),
           targetProfile
             ? Promise.resolve(null)
-            : roxaApi.getPersonas(viewerId),
+            : yxorApi.getPersonas(viewerId),
         ]);
         if (cancelled) return;
         setData(compatRes);
@@ -84,7 +84,7 @@ export function CompatibilityDrawer({
     if (!targetUserId) return;
     try {
       setLoading(true);
-      const fresh = await roxaApi.analyzeCompatibility(
+      const fresh = await yxorApi.analyzeCompatibility(
         viewerId,
         targetUserId,
         true
@@ -239,7 +239,7 @@ export function CompatibilityDrawer({
                 onClick={() =>
                   onSendHangoutInvite(
                     targetUserId,
-                    `Hey! Roxa spotted our shared vibe — down to try this? ${data.report.suggested_first_hangout}`
+                    `Hey! YXOR spotted our shared vibe — down to try this? ${data.report.suggested_first_hangout}`
                   )
                 }
                 className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-white py-2.5 text-xs font-bold text-[#07070A] shadow transition hover:bg-zinc-200"

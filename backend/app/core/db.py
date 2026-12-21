@@ -1,4 +1,4 @@
-"""SQLAlchemy 2.0 relational database engine & async session setup for Roxa v2.
+"""SQLAlchemy 2.0 relational database engine & async session setup for YXOR v2.
 
 Vector embeddings live in Qdrant; PostgreSQL owns relational state
 (users, profiles, vibe_posts/hangouts, matches, messages).
@@ -40,7 +40,7 @@ def make_session_factory(engine):
 
 
 def ensure_v3_columns(sync_conn) -> None:
-    """Idempotently add Roxa 3.0 columns on pre-existing SQLite/Postgres databases."""
+    """Idempotently add YXOR 3.0 columns on pre-existing SQLite/Postgres databases."""
     insp = inspect(sync_conn)
     tables = set(insp.get_table_names())
     if "profiles" in tables:

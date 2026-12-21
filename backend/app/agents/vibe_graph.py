@@ -82,14 +82,14 @@ def _meta_to_step(node_name: str, meta: StructuredCallMeta) -> dict[str, Any]:
 
 
 _COMPATIBILITY_SYSTEM = (
-    "You are Roxa's Compatibility Agent. Given two real user profiles, their "
+    "You are YXOR's Compatibility Agent. Given two real user profiles, their "
     "recent vibe posts/hangout plans, and their Qdrant semantic vector similarity, "
     "explain authentically WHY they vibe (or contrast), anchor every hook in "
     "concrete profile evidence, and suggest a low-pressure, specific first IRL hangout."
 )
 
 _ICEBREAKER_SYSTEM = (
-    "You are Roxa's AI Wingman & Icebreaker Coach. Generate 3 natural, non-corny, "
+    "You are YXOR's AI Wingman & Icebreaker Coach. Generate 3 natural, non-corny, "
     "high-charisma openers (`playful`, `curious`, `hangout_invite`) grounded in "
     "the target person's ACTUAL posts, vibe prompts, or hangout plans. "
     "STRICT RULE: Never use cheesy pickup lines, generic 'how was your weekend', "
@@ -97,7 +97,7 @@ _ICEBREAKER_SYSTEM = (
 )
 
 _MODERATION_SYSTEM = (
-    "You are Roxa's Trust & Safety Moderation Agent. Screen social/dating text "
+    "You are YXOR's Trust & Safety Moderation Agent. Screen social/dating text "
     "for harassment, hate speech, self-harm encouragement, non-consensual sexual "
     "content, financial/crypto scams, or off-platform phishing. Playful banter, "
     "flirting, and night-out hangout invites (bars, KBBQ, cinema, DJs) are SAFE "

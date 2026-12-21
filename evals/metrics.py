@@ -1,4 +1,4 @@
-"""Evaluation & cost metrics for Roxa's Multi-Agent Vibe Engine (plus legacy helpers)."""
+"""Evaluation & cost metrics for YXOR's Multi-Agent Vibe Engine (plus legacy helpers)."""
 from __future__ import annotations
 
 import math

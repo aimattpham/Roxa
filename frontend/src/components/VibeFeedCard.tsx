@@ -13,7 +13,7 @@ import {
   Users,
   Volume2,
 } from "lucide-react";
-import { roxaApi } from "@/lib/api";
+import { yxorApi } from "@/lib/api";
 import type { ActiveMode, VibePost } from "@/lib/types";
 import { Avatar } from "./Avatar";
 
@@ -53,7 +53,7 @@ export function VibeFeedCard({
     }
     try {
       setLoadingAudio(true);
-      const preview = await roxaApi.getVoicePreview(viewerId, post.id);
+      const preview = await yxorApi.getVoicePreview(viewerId, post.id);
       const audio = new Audio(
         `data:audio/wav;base64,${preview.audio_wav_base64}`
       );
@@ -78,7 +78,7 @@ export function VibeFeedCard({
 
   async function handleReact(emoji: string) {
     try {
-      const updated = await roxaApi.toggleReaction(viewerId, post.id, emoji);
+      const updated = await yxorApi.toggleReaction(viewerId, post.id, emoji);
       onPostUpdated(updated);
     } catch {
       // ignore transient failures
@@ -88,7 +88,7 @@ export function VibeFeedCard({
   async function handleJoinHangout() {
     try {
       setJoining(true);
-      const updated = await roxaApi.toggleJoinHangout(viewerId, post.id);
+      const updated = await yxorApi.toggleJoinHangout(viewerId, post.id);
       onPostUpdated(updated);
     } catch {
       // ignore

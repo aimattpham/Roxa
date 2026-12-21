@@ -1,4 +1,4 @@
-"""Strict Pydantic v2 schemas for Roxa 3.0 Multi-Agent & Voice Vibe structured outputs."""
+"""Strict Pydantic v2 schemas for YXOR 3.0 Multi-Agent & Voice Vibe structured outputs."""
 from __future__ import annotations
 
 from typing import Literal

@@ -1,4 +1,4 @@
-"""Roxa 3.0 Multi-Model Benchmark Runner (Apple Silicon MLX Unbound vs Stock MLX vs Cloud).
+"""YXOR 3.0 Multi-Model Benchmark Runner (Apple Silicon MLX Unbound vs Stock MLX vs Cloud).
 
 Compares the 20-item `evals/golden.jsonl` across:
 1. Primary Local MLX Unbound (`nokeepai/Qwen4-35B-A3B-Unbound-MLX-8bit` or live loaded Unbound/Uncensored 35B-A3B on `MLX_BASE_URL`)
@@ -124,7 +124,7 @@ def format_markdown_table(
 ) -> str:
     sample = rows[0][1]
     lines = [
-        "### Roxa 3.0 — Apple Silicon MLX (Qwen4-35B-A3B) vs. Cloud Benchmark",
+        "### YXOR 3.0 — Apple Silicon MLX (Qwen4-35B-A3B) vs. Cloud Benchmark",
         "",
         f"Evaluated on `{sample['golden']}` (`n = {sample['n']}` golden tasks across Voice Persona DNA Extraction, Compatibility, Wingman Icebreakers, Prompt-Injection Sanitization, and Safety Moderation):",
         "",
@@ -143,7 +143,7 @@ def format_markdown_table(
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Benchmark Local Apple Silicon MLX (Unbound vs Stock) vs Cloud API on Roxa 3.0 Golden Dataset"
+        description="Benchmark Local Apple Silicon MLX (Unbound vs Stock) vs Cloud API on YXOR 3.0 Golden Dataset"
     )
     parser.add_argument("--mlx-unbound-model", default=DEFAULT_MLX_MODEL)
     parser.add_argument("--mlx-stock-model", default=STOCK_MLX_FALLBACK_MODEL)

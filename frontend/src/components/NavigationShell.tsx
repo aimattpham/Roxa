@@ -95,7 +95,7 @@ export function NavigationShell({
                 </div>
                 <div>
                   <span className="text-xl font-bold tracking-tight text-white">
-                    roxa
+                    yxor
                   </span>
                   <span className="ml-1.5 rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-zinc-400">
                     3.0 voice
@@ -255,7 +255,7 @@ export function NavigationShell({
                   <Sparkles className="h-4 w-4 text-white" />
                 </div>
                 <span className="text-lg font-bold tracking-tight text-white">
-                  roxa
+                  yxor
                 </span>
               </div>
 

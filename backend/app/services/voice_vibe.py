@@ -1,6 +1,6 @@
 """Voice Vibe Prompt audio utilities — zero-dependency RIFF/WAV inspection & synthesis.
 
-Adapted from legacy Roxa `app/voice.py` to power interactive Voice Vibe cards
+Adapted from legacy YXOR `app/voice.py` to power interactive Voice Vibe cards
 on the Social & Dating Discovery Feed:
 - Validates uploaded RIFF/WAV voice prompt clips (`inspect_wav`).
 - Synthesizes deterministic, playable 16 kHz mono WAV cadence previews and
@@ -49,7 +49,7 @@ def inspect_wav(wav_bytes: bytes) -> dict[str, int]:
 
 def waveform_bars_for_text(text: str, bars: int = 28) -> list[float]:
     """Generate deterministic normalized [0.18..1.0] waveform bars from a voice script."""
-    seed = hashlib.sha256((text or "roxa").encode("utf-8")).digest()
+    seed = hashlib.sha256((text or "yxor").encode("utf-8")).digest()
     out: list[float] = []
     for idx in range(max(4, bars)):
         b = seed[idx % len(seed)]

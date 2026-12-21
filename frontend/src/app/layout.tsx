@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Roxa — Where Social Energy Meets Real Chemistry",
+  title: "YXOR — Where Social Energy Meets Real Chemistry",
   description:
     "Dual-mode Social & Dating discovery feed, AI Vibe Matchmaker, and live local hangouts.",
 };

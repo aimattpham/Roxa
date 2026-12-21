@@ -1,4 +1,4 @@
-"""Async SQLAlchemy 2.0 relational models for Roxa v2."""
+"""Async SQLAlchemy 2.0 relational models for YXOR v2."""
 from __future__ import annotations
 
 import uuid

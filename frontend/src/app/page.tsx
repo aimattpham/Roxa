@@ -16,7 +16,7 @@ import { NavigationShell, type NavTab } from "@/components/NavigationShell";
 import { PostComposerModal } from "@/components/PostComposerModal";
 import { VibeFeedCard } from "@/components/VibeFeedCard";
 import { VoiceOnboardingModal } from "@/components/VoiceOnboardingModal";
-import { roxaApi } from "@/lib/api";
+import { yxorApi } from "@/lib/api";
 import type {
   ActiveMode,
   DiscoverCandidate,
@@ -25,7 +25,7 @@ import type {
   VibePost,
 } from "@/lib/types";
 
-export default function RoxaAppPage() {
+export default function YXORAppPage() {
   const [viewerId, setViewerId] = useState<string>("usr_alex");
   const [viewer, setViewer] = useState<Profile | null>(null);
   const [personas, setPersonas] = useState<Profile[]>([]);
@@ -58,9 +58,9 @@ export default function RoxaAppPage() {
   const refreshIdentityAndMatches = useCallback(async (uid: string) => {
     try {
       const [me, allPersonas, myMatches] = await Promise.all([
-        roxaApi.getMe(uid),
-        roxaApi.getPersonas(uid),
-        roxaApi.listMatches(uid),
+        yxorApi.getMe(uid),
+        yxorApi.getPersonas(uid),
+        yxorApi.listMatches(uid),
       ]);
       setViewer(me);
       setPersonas(allPersonas);
@@ -75,7 +75,7 @@ export default function RoxaAppPage() {
       setApiError(
         err instanceof Error
           ? `Backend unreachable (${err.message}) — ensure FastAPI is running on :8000`
-          : "Could not reach Roxa API"
+          : "Could not reach YXOR API"
       );
     }
   }, []);
@@ -85,7 +85,7 @@ export default function RoxaAppPage() {
     try {
       setLoadingFeed(true);
       const effectiveKind = activeTab === "hangouts" ? "hangout" : feedKind;
-      const items = await roxaApi.getFeed(
+      const items = await yxorApi.getFeed(
         viewerId,
         mode,
         effectiveKind,
@@ -108,11 +108,11 @@ export default function RoxaAppPage() {
       try {
         setLoadingDiscover(true);
         if (!q.trim()) {
-          const slate = await roxaApi.getDailySlate(viewerId, mode, 4);
+          const slate = await yxorApi.getDailySlate(viewerId, mode, 4);
           setCandidates(slate.candidates);
           setAntiScrollPolicy(slate.anti_scroll_policy);
         } else {
-          const list = await roxaApi.discoverPeople(viewerId, mode, q);
+          const list = await yxorApi.discoverPeople(viewerId, mode, q);
           setCandidates(list);
           setAntiScrollPolicy("");
         }
@@ -142,16 +142,16 @@ export default function RoxaAppPage() {
     initialInviteMessage?: string
   ) {
     try {
-      const match = await roxaApi.sparkUser(viewerId, targetUserId, mode, "spark");
+      const match = await yxorApi.sparkUser(viewerId, targetUserId, mode, "spark");
       if (initialInviteMessage) {
-        await roxaApi.sendMessageRest(
+        await yxorApi.sendMessageRest(
           viewerId,
           match.id,
           initialInviteMessage,
           true
         );
       }
-      const updatedMatches = await roxaApi.listMatches(viewerId);
+      const updatedMatches = await yxorApi.listMatches(viewerId);
       setMatches(updatedMatches);
       setSelectedMatchId(match.id);
       setCompatTargetId(null);

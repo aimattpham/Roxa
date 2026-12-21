@@ -1,4 +1,4 @@
-"""Environment-driven configuration for Roxa 3.0 (Voice-First AI Social & Dating)."""
+"""Environment-driven configuration for YXOR 3.0 (Voice-First AI Social & Dating)."""
 from __future__ import annotations
 
 import os
@@ -33,15 +33,15 @@ def _env_float(name: str, default: float) -> float:
 @dataclass
 class Settings:
     # App & CORS
-    app_name: str = "Roxa API"
+    app_name: str = "YXOR API"
     environment: str = "development"
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
     # Data Stores (PostgreSQL, Redis, Qdrant)
-    database_url: str = "postgresql+psycopg://roxa:roxa@localhost:5432/roxa"
+    database_url: str = "postgresql+psycopg://yxor:yxor@localhost:5432/yxor"
     redis_url: str = "redis://localhost:6379/0"
     qdrant_url: str = "http://localhost:6333"
-    qdrant_collection: str = "roxa_vibes"
+    qdrant_collection: str = "yxor_vibes"
 
     # Embeddings & Cross-Encoder Reranking (Hugging Face local models)
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
@@ -80,7 +80,7 @@ class Settings:
     ollama_model: str = "llama3.1:8b"
 
     # Auth, Security & Rate Limiting
-    jwt_secret: str = "roxa-dev-secret-change-in-production"
+    jwt_secret: str = "yxor-dev-secret-change-in-production"
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 10080  # 7 days
     api_key: str = ""
@@ -95,7 +95,7 @@ class Settings:
     # OpenTelemetry & Tracing
     trace_enabled: bool = True
     trace_max_entries: int = 200
-    otel_service_name: str = "roxa-backend"
+    otel_service_name: str = "yxor-backend"
     otel_exporter_otlp_endpoint: str = ""
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""
@@ -114,18 +114,18 @@ class Settings:
     @classmethod
     def from_env(cls) -> "Settings":
         return cls(
-            app_name=_env("APP_NAME", "Roxa API"),
+            app_name=_env("APP_NAME", "YXOR API"),
             environment=_env("ENVIRONMENT", "development"),
             cors_origins=_env(
                 "CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
             ),
             database_url=_env(
                 "DATABASE_URL",
-                "postgresql+psycopg://roxa:roxa@localhost:5432/roxa",
+                "postgresql+psycopg://yxor:yxor@localhost:5432/yxor",
             ),
             redis_url=_env("REDIS_URL", "redis://localhost:6379/0"),
             qdrant_url=_env("QDRANT_URL", "http://localhost:6333"),
-            qdrant_collection=_env("QDRANT_COLLECTION", "roxa_vibes"),
+            qdrant_collection=_env("QDRANT_COLLECTION", "yxor_vibes"),
             embedding_model=_env(
                 "EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2"
             ),
@@ -164,11 +164,11 @@ class Settings:
             ollama_host=_env("OLLAMA_HOST", "http://localhost:11434"),
             ollama_model=_env("OLLAMA_MODEL", "llama3.1:8b"),
             jwt_secret=_env(
-                "JWT_SECRET", "roxa-dev-secret-change-in-production"
+                "JWT_SECRET", "yxor-dev-secret-change-in-production"
             ),
             jwt_algorithm=_env("JWT_ALGORITHM", "HS256"),
             jwt_expire_minutes=_env_int("JWT_EXPIRE_MINUTES", 10080),
-            api_key=_env("ROXA_API_KEY"),
+            api_key=_env("YXOR_API_KEY"),
             rate_limit_per_min=_env_int("RATE_LIMIT_PER_MIN", 180),
             cache_enabled=_env_bool("CACHE_ENABLED", True),
             cache_ttl_seconds=_env_int("CACHE_TTL_SECONDS", 300),
@@ -178,7 +178,7 @@ class Settings:
             ),
             trace_enabled=_env_bool("TRACE_ENABLED", True),
             trace_max_entries=_env_int("TRACE_MAX_ENTRIES", 200),
-            otel_service_name=_env("OTEL_SERVICE_NAME", "roxa-backend"),
+            otel_service_name=_env("OTEL_SERVICE_NAME", "yxor-backend"),
             otel_exporter_otlp_endpoint=_env("OTEL_EXPORTER_OTLP_ENDPOINT"),
             langfuse_public_key=_env("LANGFUSE_PUBLIC_KEY"),
             langfuse_secret_key=_env("LANGFUSE_SECRET_KEY"),

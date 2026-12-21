@@ -1,4 +1,4 @@
-"""Roxa v2 — Dating + Social Hybrid FastAPI Application."""
+"""YXOR v2 — Dating + Social Hybrid FastAPI Application."""
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
@@ -99,7 +99,7 @@ def create_app(
     application = FastAPI(
         title=cfg.app_name,
         version="3.0.0",
-        description="Roxa 3.0 — Voice-First AI Social & Dating App with Dual-Vector Vibe Matching",
+        description="YXOR 3.0 — Voice-First AI Social & Dating App with Dual-Vector Vibe Matching",
         lifespan=lifespan,
     )
     application.state.settings = cfg

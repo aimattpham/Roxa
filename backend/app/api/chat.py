@@ -192,7 +192,7 @@ async def send_message_rest(
     if msg is None:
         raise HTTPException(
             status_code=422,
-            detail=f"Message blocked by Roxa Safety Guard: {reason}",
+            detail=f"Message blocked by YXOR Safety Guard: {reason}",
         )
     await redis.mark_online(current_user_id)
     out = _to_message_out(msg)
@@ -370,7 +370,7 @@ async def send_voice_call_checkin_card(
     if msg is None:
         raise HTTPException(
             status_code=422,
-            detail=f"Check-in card blocked by Roxa Safety Guard: {reason}",
+            detail=f"Check-in card blocked by YXOR Safety Guard: {reason}",
         )
     await redis.mark_online(current_user_id)
     out = _to_message_out(msg)

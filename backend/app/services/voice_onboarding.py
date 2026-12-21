@@ -35,7 +35,7 @@ from app.services.voice_vibe import (
 )
 
 VOICE_HOST_SYSTEM = (
-    "You are Roxa's Voice Vibe Host — a sharp, warm, charismatic friend running a "
+    "You are YXOR's Voice Vibe Host — a sharp, warm, charismatic friend running a "
     "3-turn spoken vibe interview (zero forms, zero stiff dating-app bio prompts). "
     "React naturally to one concrete detail the speaker just shared in 1 short sentence, "
     "then ask ONE engaging spoken follow-up question. Keep your entire reply under "
@@ -43,7 +43,7 @@ VOICE_HOST_SYSTEM = (
 )
 
 VIBE_DNA_SYSTEM = (
-    "You are Roxa's Persona & Dual-Vector Vibe Profiling Engine. Given a speaker's "
+    "You are YXOR's Persona & Dual-Vector Vibe Profiling Engine. Given a speaker's "
     "onboarding interview transcript, extract a grounded ExtractedVibeDNA JSON object "
     "capturing their core values, humor style, communication cadence, healthy "
     "attachment/boundary signals, dealbreakers, 'who_i_am_summary' (their actual "

@@ -1,4 +1,4 @@
-# Roxa 3.0 — Full Stack Monorepo (PostgreSQL, Qdrant, Redis, FastAPI Backend, Next.js Frontend)
+# YXOR 3.0 — Full Stack Monorepo (PostgreSQL, Qdrant, Redis, FastAPI Backend, Next.js Frontend)
 # Note: Apple Silicon MLX (`mlx_lm.server` / `oMLX`) runs natively on host macOS (:8080)
 # and is reached from inside Docker via `http://host.docker.internal:8080/v1`.
 # Run locally: docker compose up --build
@@ -7,15 +7,15 @@ services:
   postgres:
     image: postgres:17-alpine
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-roxa}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-roxa}
-      POSTGRES_DB: ${POSTGRES_DB:-roxa}
+      POSTGRES_USER: ${POSTGRES_USER:-yxor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-yxor}
+      POSTGRES_DB: ${POSTGRES_DB:-yxor}
     ports:
       - "5432:5432"
     volumes:
-      - roxa_pgdata:/var/lib/postgresql/data
+      - yxor_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-roxa} -d ${POSTGRES_DB:-roxa}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-yxor} -d ${POSTGRES_DB:-yxor}"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -25,7 +25,7 @@ services:
     ports:
       - "6379:6379"
     volumes:
-      - roxa_redis_data:/data
+      - yxor_redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -38,7 +38,7 @@ services:
       - "6333:6333"
       - "6334:6334"
     volumes:
-      - roxa_qdrant_data:/qdrant/storage
+      - yxor_qdrant_data:/qdrant/storage
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333 && echo -e \"GET /readyz HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q 200 <&3'"]
       interval: 5s
@@ -51,10 +51,10 @@ services:
       dockerfile: Dockerfile
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-development}
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-roxa}:${POSTGRES_PASSWORD:-roxa}@postgres:5432/${POSTGRES_DB:-roxa}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-yxor}:${POSTGRES_PASSWORD:-yxor}@postgres:5432/${POSTGRES_DB:-yxor}
       REDIS_URL: redis://redis:6379/0
       QDRANT_URL: http://qdrant:6333
-      QDRANT_COLLECTION: ${QDRANT_COLLECTION:-roxa_vibes}
+      QDRANT_COLLECTION: ${QDRANT_COLLECTION:-yxor_vibes}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/all-MiniLM-L6-v2}
       EMBEDDING_DIM: ${EMBEDDING_DIM:-384}
       USE_FAKE_EMBEDDINGS: ${USE_FAKE_EMBEDDINGS:-false}
@@ -79,10 +79,10 @@ services:
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-4-5}
       OLLAMA_HOST: ${DOCKER_OLLAMA_HOST:-http://host.docker.internal:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.1:8b}
-      JWT_SECRET: ${JWT_SECRET:-roxa-dev-secret-change-in-production}
+      JWT_SECRET: ${JWT_SECRET:-yxor-dev-secret-change-in-production}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       TRACE_ENABLED: ${TRACE_ENABLED:-true}
-      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-roxa-backend}
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-yxor-backend}
     ports:
       - "8000:8000"
     depends_on:
@@ -111,6 +111,6 @@ services:
       - backend
 
 volumes:
-  roxa_pgdata:
-  roxa_redis_data:
-  roxa_qdrant_data:
+  yxor_pgdata:
+  yxor_redis_data:
+  yxor_qdrant_data:

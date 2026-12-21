@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { CalendarHeart, Mic, Sparkles, Wand2, X } from "lucide-react";
-import { roxaApi } from "@/lib/api";
+import { yxorApi } from "@/lib/api";
 import type { ActiveMode, AppMode, PostKind, VibePost } from "@/lib/types";
 
 interface PostComposerModalProps {
@@ -41,7 +41,7 @@ export function PostComposerModal({
     if (source.length < 4) return;
     try {
       setTagging(true);
-      const res = await roxaApi.suggestTags(viewerId, source);
+      const res = await yxorApi.suggestTags(viewerId, source);
       setTagsInput(res.suggestion.tags.join(", "));
       setAutoTagInfo(
         `${res.suggestion.vibe_energy} • routed via ${res.routing.provider} (${res.routing.task_tier})`
@@ -63,7 +63,7 @@ export function PostComposerModal({
         .split(",")
         .map((t) => t.trim())
         .filter(Boolean);
-      const created = await roxaApi.createPost(viewerId, {
+      const created = await yxorApi.createPost(viewerId, {
         mode,
         kind,
         content: content.trim(),
@@ -251,7 +251,7 @@ export function PostComposerModal({
                 : "bg-gradient-to-r from-cyan-500 to-violet-600 shadow-cyan-500/25"
             }`}
           >
-            {submitting ? "Publishing..." : "Publish to Roxa Feed"}
+            {submitting ? "Publishing..." : "Publish to YXOR Feed"}
           </button>
         </form>
       </div>

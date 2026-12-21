@@ -128,7 +128,7 @@ DEMO_VIBE_DNA: dict[str, dict] = {
 DEMO_PERSONAS = [
     {
         "id": "usr_alex",
-        "email": "alex@roxa.app",
+        "email": "alex@yxor.app",
         "handle": "@alex.rivera",
         "display_name": "Alex Rivera",
         "age": 26,
@@ -161,7 +161,7 @@ DEMO_PERSONAS = [
     },
     {
         "id": "usr_maya",
-        "email": "maya@roxa.app",
+        "email": "maya@yxor.app",
         "handle": "@maya.chen",
         "display_name": "Maya Chen",
         "age": 25,
@@ -194,7 +194,7 @@ DEMO_PERSONAS = [
     },
     {
         "id": "usr_julian",
-        "email": "julian@roxa.app",
+        "email": "julian@yxor.app",
         "handle": "@julian.vance",
         "display_name": "Julian Vance",
         "age": 28,
@@ -227,7 +227,7 @@ DEMO_PERSONAS = [
     },
     {
         "id": "usr_sora",
-        "email": "sora@roxa.app",
+        "email": "sora@yxor.app",
         "handle": "@sora.takahashi",
         "display_name": "Sora Takahashi",
         "age": 24,
@@ -260,7 +260,7 @@ DEMO_PERSONAS = [
     },
     {
         "id": "usr_elena",
-        "email": "elena@roxa.app",
+        "email": "elena@yxor.app",
         "handle": "@elena.rostova",
         "display_name": "Elena Rostova",
         "age": 27,
@@ -293,7 +293,7 @@ DEMO_PERSONAS = [
     },
     {
         "id": "usr_marcus",
-        "email": "marcus@roxa.app",
+        "email": "marcus@yxor.app",
         "handle": "@marcus.cole",
         "display_name": "Marcus Cole",
         "age": 29,
@@ -312,7 +312,7 @@ DEMO_PERSONAS = [
         ],
         "vibe_prompts": [
             {
-                "question": "Why I'm on Roxa",
+                "question": "Why I'm on YXOR",
                 "answer": "Meeting producers, dancers, and cool locals for daytime open-decks hangs.",
             }
         ],
@@ -322,7 +322,7 @@ DEMO_PERSONAS = [
     },
     {
         "id": "usr_chloe",
-        "email": "chloe@roxa.app",
+        "email": "chloe@yxor.app",
         "handle": "@chloe.navarro",
         "display_name": "Chloe Navarro",
         "age": 26,
@@ -356,7 +356,7 @@ async def ensure_seeded(session: AsyncSession) -> str:
     """Idempotently seed rich demo profiles, Dual-Mode posts, hangouts, and chats."""
     existing = (await session.execute(select(User.id).limit(1))).scalar_one_or_none()
     if existing is not None:
-        # Backfill Roxa 3.0 Dual-Vector Vibe DNA onto pre-existing demo rows if absent
+        # Backfill YXOR 3.0 Dual-Vector Vibe DNA onto pre-existing demo rows if absent
         demo_profiles = (
             await session.execute(
                 select(Profile).where(Profile.user_id.in_(list(DEMO_VIBE_DNA.keys())))
@@ -371,7 +371,7 @@ async def ensure_seeded(session: AsyncSession) -> str:
             await session.commit()
         return DEMO_VIEWER_ID
 
-    pw_hash = hash_password("roxa-demo-2026")
+    pw_hash = hash_password("yxor-demo-2026")
     now = datetime.now(timezone.utc)
 
     for p in DEMO_PERSONAS:
