@@ -1,6 +1,6 @@
 """Chat & Hangout Thread Catch-Up Summarizer.
 
-Adapted from legacy YXOR `app/summarize.py` so users entering a lively chat
+Adapted from legacy Roxa `app/summarize.py` so users entering a lively chat
 or local hangout thread can generate a crisp vibe & logistics recap.
 """
 from __future__ import annotations
@@ -14,7 +14,7 @@ from app.providers.base import ProviderError
 from app.providers.factory import generate_with_fallback
 
 _SYSTEM = (
-    "You are YXOR's Vibe Recap assistant. Summarize a dating or hangout chat "
+    "You are Roxa's Vibe Recap assistant. Summarize a dating or hangout chat "
     "thread in 2-3 punchy, natural bullet points highlighting shared energy, "
     "inside jokes, and any concrete hangout plans (time/spot). Never be corny."
 )
@@ -41,7 +41,7 @@ def summarize_chat_thread(settings: Settings, messages: list[str]) -> RecapResul
                 latency_ms=0,
             )
         joined = "\n".join(sanitize_text_list(messages[-30:]))
-        prompt = f"Recap this YXOR chat thread in 2-3 concise bullets:\n\n{joined}"
+        prompt = f"Recap this Roxa chat thread in 2-3 concise bullets:\n\n{joined}"
         try:
             text, provider, latency = generate_with_fallback(
                 settings, prompt, system=_SYSTEM

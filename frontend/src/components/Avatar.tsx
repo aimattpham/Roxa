@@ -49,11 +49,11 @@ export function Avatar({
           src={src}
           alt={name}
           onError={() => setImgError(true)}
-          className={`${SIZE_CLASSES[size]} rounded-full object-cover ring-1 ring-white/15`}
+          className={`${SIZE_CLASSES[size]} rounded-full object-cover ring-1 ring-champagne/30`}
         />
       ) : (
         <div
-          className={`${SIZE_CLASSES[size]} flex items-center justify-center rounded-full bg-gradient-to-br from-rose-500/80 via-fuchsia-600/70 to-indigo-600/80 font-semibold text-white ring-1 ring-white/15`}
+          className={`${SIZE_CLASSES[size]} flex items-center justify-center rounded-full bg-gradient-to-br from-coral via-coral-deep to-champagne-deep font-display font-semibold text-ivory ring-1 ring-champagne/40`}
         >
           {initials}
         </div>
@@ -61,7 +61,7 @@ export function Avatar({
       {online && (
         <span
           title="Online now"
-          className={`absolute bottom-0 right-0 ${DOT_CLASSES[size]} rounded-full bg-emerald-400 ring-2 ring-[#07070A]`}
+          className={`absolute bottom-0 right-0 ${DOT_CLASSES[size]} rounded-full bg-sage ring-2 ring-espresso`}
         />
       )}
     </div>

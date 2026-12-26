@@ -3,7 +3,7 @@
 Embeds BOTH:
 1. `Who I Am` (`entity_type="profile"`, `vector_role="who_i_am"`)
 2. `Who I Vibe With` (`entity_type="desired_vibe"`, `vector_role="who_i_vibe_with"`)
-into Qdrant (`yxor_vibes` collection, 384-dim cosine) with metadata filtering by
+into Qdrant (`roxa_vibes` collection, 384-dim cosine) with metadata filtering by
 mode (`dating` vs `social`) and `city`.
 
 Replaces swipe decks with a high-signal Daily Slate ranked by:
@@ -32,7 +32,7 @@ log = get_logger(__name__)
 
 
 def _point_uuid(entity_type: str, entity_id: str) -> str:
-    return str(uuid.uuid5(uuid.NAMESPACE_DNS, f"yxor:{entity_type}:{entity_id}"))
+    return str(uuid.uuid5(uuid.NAMESPACE_DNS, f"roxa:{entity_type}:{entity_id}"))
 
 
 def _modes_list(current_mode: str) -> list[str]:
@@ -210,7 +210,7 @@ class QdrantVibeService:
         desired_document: str | None = None,
         vibe_dna: dict[str, Any] | None = None,
     ) -> None:
-        """Upsert both 'Who I Am' and 'Who I Vibe With' 384-dim vectors into `yxor_vibes`."""
+        """Upsert both 'Who I Am' and 'Who I Vibe With' 384-dim vectors into `roxa_vibes`."""
         with start_span(
             "qdrant.upsert_dual_profile",
             {"user_id": user_id},
@@ -319,7 +319,7 @@ class QdrantVibeService:
     def _retrieve_desired_vectors(
         self, candidate_uids: list[str], payloads_by_uid: dict[str, dict]
     ) -> dict[str, list[float]]:
-        """Fetch stored `Who I Vibe With` vectors from Qdrant `yxor_vibes`."""
+        """Fetch stored `Who I Vibe With` vectors from Qdrant `roxa_vibes`."""
         point_id_to_uid = {
             _point_uuid("desired_vibe", uid): uid for uid in candidate_uids
         }

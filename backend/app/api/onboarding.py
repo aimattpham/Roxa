@@ -104,7 +104,7 @@ async def _finalize_vibe_dna_and_persist(
     if verdict.decision == "block":
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"Onboarding profile blocked by YXOR Safety Guard: {verdict.reason}",
+            detail=f"Onboarding profile blocked by Roxa Safety Guard: {verdict.reason}",
         )
 
     profile.bio = dna.synthesized_bio
@@ -118,7 +118,7 @@ async def _finalize_vibe_dna_and_persist(
     await session.commit()
     await session.refresh(profile)
 
-    # Embed BOTH 'Who I Am' and 'Who I Vibe With' vectors into Qdrant `yxor_vibes`
+    # Embed BOTH 'Who I Am' and 'Who I Vibe With' vectors into Qdrant `roxa_vibes`
     await build_and_upsert_user_vibe(session, qdrant, user_id)
     await clear_onboarding_session(redis, session_id)
     await redis.invalidate_prefix("feed:")
@@ -208,7 +208,7 @@ async def submit_onboarding_turn(
     if mod_verdict.decision == "block":
         raise HTTPException(
             status_code=422,
-            detail=f"Voice turn blocked by YXOR Safety Guard: {mod_verdict.reason}",
+            detail=f"Voice turn blocked by Roxa Safety Guard: {mod_verdict.reason}",
         )
 
     _user, profile = await fetch_profile_bundle(session, current_user_id)

@@ -38,6 +38,8 @@ def parse_vibe_dna(raw: dict | None) -> ExtractedVibeDNA | None:
 
 
 def to_profile_out(user: User, profile: Profile, *, online: bool = False) -> ProfileOut:
+    from app.services.seed import PERSONA_RICH_META
+
     prompts = [
         VibePromptItem(
             question=str(p.get("question", "")),
@@ -51,6 +53,13 @@ def to_profile_out(user: User, profile: Profile, *, online: bool = False) -> Pro
         if profile.current_mode in ("social", "dating", "both")
         else "both"
     )
+    meta = PERSONA_RICH_META.get(user.id, {})
+    gallery = list(meta.get("gallery_urls") or [])
+    if not gallery and profile.avatar_url:
+        gallery = [profile.avatar_url]
+    elif profile.avatar_url and profile.avatar_url not in gallery:
+        gallery.insert(0, profile.avatar_url)
+
     return ProfileOut(
         user_id=user.id,
         handle=user.handle,
@@ -70,6 +79,12 @@ def to_profile_out(user: User, profile: Profile, *, online: bool = False) -> Pro
         vibe_dna=parse_vibe_dna(getattr(profile, "vibe_dna_json", None)),
         is_verified=profile.is_verified,
         online=online,
+        gallery_urls=gallery,
+        occupation=str(meta.get("occupation") or ""),
+        height=str(meta.get("height") or ""),
+        intent=str(meta.get("intent") or ""),
+        voice_id=str(meta.get("voice_id") or "af_bella"),
+        voice_intro=str(meta.get("voice_intro") or ""),
     )
 
 

@@ -127,7 +127,7 @@ async def _fetch_latest_posts_and_voice(
 async def get_daily_curated_slate(
     mode: FeedModeFilter = Query(default="dating"),
     city: str | None = Query(default=None),
-    slate_size: int = Query(default=4, ge=1, le=6),
+    slate_size: int = Query(default=4, ge=1, le=24),
     current_user_id: str = Depends(require_current_user_id),
     session: AsyncSession = Depends(get_db),
     redis: RedisService = Depends(get_redis),
@@ -239,7 +239,7 @@ async def discover_compatible_people(
         slate = await get_daily_curated_slate(
             mode=mode,
             city=city,
-            slate_size=min(6, top_k),
+            slate_size=min(24, top_k),
             current_user_id=current_user_id,
             session=session,
             redis=redis,

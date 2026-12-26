@@ -1,14 +1,21 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  BadgeCheck,
+  Briefcase,
   CalendarHeart,
   Flame,
+  Heart,
+  MapPin,
   Mic,
   Plus,
-  Search,
+  RefreshCw,
+  Ruler,
   Sparkles,
+  Users,
 } from "lucide-react";
+import { Avatar } from "@/components/Avatar";
 import { CompatibilityDrawer } from "@/components/CompatibilityDrawer";
 import { DiscoveryView } from "@/components/DiscoveryView";
 import { LiveChatView } from "@/components/LiveChatView";
@@ -16,230 +23,279 @@ import { NavigationShell, type NavTab } from "@/components/NavigationShell";
 import { PostComposerModal } from "@/components/PostComposerModal";
 import { VibeFeedCard } from "@/components/VibeFeedCard";
 import { VoiceOnboardingModal } from "@/components/VoiceOnboardingModal";
-import { yxorApi } from "@/lib/api";
+import { roxaApi } from "@/lib/api";
 import type {
   ActiveMode,
   DiscoverCandidate,
   MatchItem,
+  PostKind,
   Profile,
   VibePost,
 } from "@/lib/types";
 
-export default function YXORAppPage() {
+export default function HomePage() {
   const [viewerId, setViewerId] = useState<string>("usr_alex");
-  const [viewer, setViewer] = useState<Profile | null>(null);
   const [personas, setPersonas] = useState<Profile[]>([]);
-
-  const [mode, setMode] = useState<ActiveMode>("dating");
+  const [viewer, setViewer] = useState<Profile | null>(null);
+  const [activeMode, setActiveMode] = useState<ActiveMode>("dating");
   const [activeTab, setActiveTab] = useState<NavTab>("discover");
+  const [kindFilter, setKindFilter] = useState<PostKind | "all">("all");
 
-  // Feed state
-  const [feedKind, setFeedKind] = useState<string>("all");
-  const [feedSearch, setFeedSearch] = useState<string>("");
   const [posts, setPosts] = useState<VibePost[]>([]);
-  const [loadingFeed, setLoadingFeed] = useState<boolean>(true);
-  const [apiError, setApiError] = useState<string | null>(null);
-
-  // Discovery & Matches state
   const [candidates, setCandidates] = useState<DiscoverCandidate[]>([]);
-  const [antiScrollPolicy, setAntiScrollPolicy] = useState<string>("");
-  const [loadingDiscover, setLoadingDiscover] = useState<boolean>(false);
+  const [slatePolicy, setSlatePolicy] = useState<string | null>(null);
   const [matches, setMatches] = useState<MatchItem[]>([]);
-  const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
+  const [activeMatchId, setActiveMatchId] = useState<string | null>(null);
 
-  // Modals / Drawers
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
   const [composerOpen, setComposerOpen] = useState<boolean>(false);
   const [onboardingOpen, setOnboardingOpen] = useState<boolean>(false);
   const [compatTargetId, setCompatTargetId] = useState<string | null>(null);
-  const [compatTargetProfile, setCompatTargetProfile] =
-    useState<Profile | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
-  // Load viewer + personas + matches
-  const refreshIdentityAndMatches = useCallback(async (uid: string) => {
-    try {
-      const [me, allPersonas, myMatches] = await Promise.all([
-        yxorApi.getMe(uid),
-        yxorApi.getPersonas(uid),
-        yxorApi.listMatches(uid),
-      ]);
-      setViewer(me);
-      setPersonas(allPersonas);
-      setMatches(myMatches);
-      if (myMatches.length > 0) {
-        setSelectedMatchId((prev) =>
-          prev && myMatches.some((m) => m.id === prev) ? prev : myMatches[0].id
-        );
-      }
-      setApiError(null);
-    } catch (err) {
-      setApiError(
-        err instanceof Error
-          ? `Backend unreachable (${err.message}) — ensure FastAPI is running on :8000`
-          : "Could not reach YXOR API"
-      );
-    }
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => {
+      setToast((curr) => (curr === msg ? null : curr));
+    }, 3200);
   }, []);
 
-  // Load feed whenever viewer, mode, kind, or search changes
-  const refreshFeed = useCallback(async () => {
-    try {
-      setLoadingFeed(true);
-      const effectiveKind = activeTab === "hangouts" ? "hangout" : feedKind;
-      const items = await yxorApi.getFeed(
-        viewerId,
-        mode,
-        effectiveKind,
-        feedSearch
-      );
-      setPosts(items);
-      setApiError(null);
-    } catch (err) {
-      setApiError(
-        err instanceof Error ? err.message : "Could not load Vibe Feed"
-      );
-    } finally {
-      setLoadingFeed(false);
-    }
-  }, [viewerId, mode, feedKind, feedSearch, activeTab]);
-
-  // Load Dual-Vector Curated Daily Slate (or targeted Qdrant hybrid query)
-  const refreshDiscovery = useCallback(
-    async (q: string = "") => {
+  const workspaceRequest = useRef(0);
+  const matchRequest = useRef(0);
+  const loadWorkspace = useCallback(
+    async (uid: string, mode: ActiveMode, kind: PostKind | "all") => {
+      const request = ++workspaceRequest.current;
       try {
-        setLoadingDiscover(true);
-        if (!q.trim()) {
-          const slate = await yxorApi.getDailySlate(viewerId, mode, 4);
-          setCandidates(slate.candidates);
-          setAntiScrollPolicy(slate.anti_scroll_policy);
-        } else {
-          const list = await yxorApi.discoverPeople(viewerId, mode, q);
-          setCandidates(list);
-          setAntiScrollPolicy("");
-        }
-      } catch {
-        // ignore
+        setLoading(true);
+        setError(null);
+        const [personaList, me, feedPosts, slateRes, matchList] =
+          await Promise.all([
+            roxaApi.getPersonas(uid),
+            roxaApi.getMe(uid),
+            roxaApi.getFeed(uid, mode, kind === "all" ? undefined : kind),
+            roxaApi.getDailySlate(uid, mode, 24),
+            roxaApi.getMatches(uid),
+          ]);
+        if (request !== workspaceRequest.current) return;
+        setPersonas(personaList);
+        setViewer(me);
+        setPosts(feedPosts);
+        setCandidates(slateRes.candidates);
+        setSlatePolicy(slateRes.anti_scroll_policy);
+        setMatches(matchList);
+        setActiveMatchId((prev) =>
+          prev && matchList.some((m) => m.id === prev)
+            ? prev
+            : matchList[0]?.id || null
+        );
+      } catch (err) {
+        if (request !== workspaceRequest.current) return;
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Could not connect to Roxa backend. Make sure FastAPI is running on port 8000."
+        );
       } finally {
-        setLoadingDiscover(false);
+        if (request === workspaceRequest.current) setLoading(false);
       }
     },
-    [viewerId, mode]
+    []
   );
 
   useEffect(() => {
-    refreshIdentityAndMatches(viewerId);
-  }, [viewerId, refreshIdentityAndMatches]);
+    loadWorkspace(viewerId, activeMode, kindFilter);
+  }, [viewerId, activeMode, kindFilter, loadWorkspace]);
 
-  useEffect(() => {
-    if (activeTab === "feed" || activeTab === "hangouts") {
-      refreshFeed();
-    } else if (activeTab === "discover") {
-      refreshDiscovery();
-    }
-  }, [activeTab, refreshFeed, refreshDiscovery]);
+  const onlineCount = useMemo(
+    () =>
+      personas.filter((p) => p.user_id !== viewerId && p.online).length || 12,
+    [personas, viewerId]
+  );
 
-  async function handleSparkAndOpenChat(
-    targetUserId: string,
-    initialInviteMessage?: string
-  ) {
+  async function handleSparkAndChat(targetUserId: string, introText?: string) {
+    const request = ++matchRequest.current;
     try {
-      const match = await yxorApi.sparkUser(viewerId, targetUserId, mode, "spark");
-      if (initialInviteMessage) {
-        await yxorApi.sendMessageRest(
-          viewerId,
-          match.id,
-          initialInviteMessage,
-          true
+      const existing = matches.find(m => m.partner.user_id === targetUserId && m.status === "matched" && m.mode === activeMode);
+      const match = existing || await roxaApi.sparkUser(viewerId, targetUserId, activeMode);
+      if (request !== matchRequest.current) return;
+      window.scrollTo(0, 0);
+      setMatches((prev) => [match, ...prev.filter((m) => m.id !== match.id)]);
+      setActiveMatchId(match.id);
+      setActiveTab("chat");
+      setCompatTargetId(null);
+
+      if (introText) {
+        await roxaApi.sendMessage(viewerId, match.id, introText, true);
+        showToast(
+          `Sparked & sent your hangout plan to ${match.partner.display_name}!`
+        );
+      } else {
+        showToast(
+          `Matched with ${match.partner.display_name} (${match.vibe_score}% Vibe)!`
         );
       }
-      const updatedMatches = await yxorApi.listMatches(viewerId);
-      setMatches(updatedMatches);
-      setSelectedMatchId(match.id);
-      setCompatTargetId(null);
-      setActiveTab("chat");
-    } catch {
-      // ignore
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Could not open chat with user"
+      );
     }
   }
 
-  const isDating = mode === "dating";
+  const isDating = activeMode === "dating";
 
   return (
-    <NavigationShell
-      mode={mode}
-      onModeChange={(nextMode) => setMode(nextMode)}
-      activeTab={activeTab}
-      onTabChange={(tab) => setActiveTab(tab)}
-      viewer={viewer}
-      personas={personas}
-      onSwitchPersona={(uid) => setViewerId(uid)}
-      onOpenComposer={() => setComposerOpen(true)}
-      onOpenVoiceOnboarding={() => setOnboardingOpen(true)}
-      unreadMatchesCount={matches.length}
-    >
-      {apiError && (
-        <div className="mb-5 rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
-          {apiError}
-        </div>
-      )}
+    <div className="min-h-screen pb-24 lg:pb-10 lg:pl-64">
+      <NavigationShell
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        activeMode={activeMode}
+        onModeChange={setActiveMode}
+        viewer={viewer}
+        personas={personas}
+        onSwitchPersona={(uid) => {
+          ++matchRequest.current;
+          setMatches([]);
+          setViewerId(uid);
+          setActiveMatchId(null);
+        }}
+        matchCount={matches.length}
+        onlineCount={onlineCount}
+        onOpenComposer={() => setComposerOpen(true)}
+        onOpenVoiceOnboarding={() => setOnboardingOpen(true)}
+      />
 
-      {/* TAB 1 & TAB 3: DUAL-MODE VIBE FEED & LOCAL HANGOUTS */}
-      {(activeTab === "feed" || activeTab === "hangouts") && (
-        <div className="mx-auto max-w-2xl space-y-5">
-          {/* Editorial Hero Header */}
-          <div className="flex flex-wrap items-end justify-between gap-3">
+      {/* Main Content Container */}
+      <main
+        className={`mx-auto px-4 pt-5 sm:px-6 lg:pt-7 ${
+          activeTab === "chat" ? "max-w-6xl" : "max-w-5xl"
+        }`}
+      >
+        {/* Global Toast */}
+        {toast && (
+          <div className="fixed right-5 top-5 z-50 flex items-center gap-2 rounded-2xl border border-coral-soft/35 bg-[#1E1915]/95 px-4 py-3 text-xs font-semibold text-ivory shadow-2xl backdrop-blur-xl">
+            <Sparkles className="h-4 w-4 text-coral-soft" />
+            {toast}
+          </div>
+        )}
+
+        {/* Error Banner */}
+        {error && (
+          <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-coral/40 bg-coral/10 p-4 text-xs text-coral-pale">
             <div>
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                <Sparkles
-                  className={`h-3.5 w-3.5 ${
-                    isDating ? "text-rose-400" : "text-cyan-400"
-                  }`}
-                />
-                {activeTab === "hangouts"
-                  ? "Real-Life Momentum • San Francisco"
-                  : isDating
-                  ? "Dating Discovery • Singles & Spontaneous Plans"
-                  : "Social Discovery • Open Crews & Local Culture"}
-              </div>
-              <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-white">
-                {activeTab === "hangouts"
-                  ? "Live Local Hangouts"
-                  : isDating
-                  ? "Tonight's Chemistry Feed"
-                  : "Tonight's Social Pulse"}
-              </h1>
+              <p className="font-semibold">Backend Connection Issue</p>
+              <p className="mt-0.5 text-coral-pale/80">{error}</p>
             </div>
-
             <button
-              onClick={() => setComposerOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-2xl border border-white/15 bg-white/[0.05] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
+              type="button"
+              onClick={() => loadWorkspace(viewerId, activeMode, kindFilter)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-coral/25 px-3 py-1.5 font-semibold text-ivory hover:bg-coral/35"
             >
-              <Plus className="h-3.5 w-3.5" />
-              Post Plan
+              <RefreshCw className="h-3.5 w-3.5" />
+              Retry
             </button>
           </div>
+        )}
 
-          {/* Filter Pills + Search */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            {activeTab === "feed" && (
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  { id: "all", label: "All Vibes", icon: Sparkles },
-                  { id: "hangout", label: "Hangouts", icon: CalendarHeart },
-                  { id: "voice_vibe", label: "Voice Prompts", icon: Mic },
-                  { id: "moment", label: "Moments", icon: Flame },
-                ].map((f) => {
+        {/* 1. DISCOVER TAB (Default Hero Experience — All 24 Women) */}
+        {activeTab === "discover" && (
+          <DiscoveryView
+            candidates={candidates}
+            viewerId={viewerId}
+            activeMode={activeMode}
+            antiScrollPolicy={slatePolicy}
+            onSparkAndChat={(uid) => handleSparkAndChat(uid)}
+            onOpenCompatibility={(uid) => setCompatTargetId(uid)}
+            onOpenVoiceOnboarding={() => setOnboardingOpen(true)}
+          />
+        )}
+
+        {/* 2. LIVE MATCHES & CHAT TAB */}
+        {activeTab === "chat" && (
+          <LiveChatView
+            key={viewerId + ":" + activeMatchId}
+            viewer={viewer}
+            matches={matches}
+            activeMatchId={activeMatchId}
+            onSelectMatch={setActiveMatchId}
+            viewerId={viewerId}
+            activeMode={activeMode}
+            onOpenCompatibility={(uid) => setCompatTargetId(uid)}
+          />
+        )}
+
+        {/* 3. VIBE FEED TAB */}
+        {activeTab === "feed" && (
+          <div className="mx-auto max-w-3xl space-y-5">
+            {/* Hero Header */}
+            <div
+              className={`relative overflow-hidden rounded-[2rem] border p-5 sm:p-6 ${
+                isDating
+                  ? "border-coral/25 bg-gradient-to-br from-coral/15 via-coral-deep/10 to-[#151210]"
+                  : "border-champagne/25 bg-gradient-to-br from-champagne-deep/15 via-coral-deep/10 to-[#151210]"
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-taupe-soft">
+                    {isDating ? (
+                      <>
+                        <Heart className="h-3.5 w-3.5 text-coral-soft" />
+                        Dating Mode • Live Local Chemistry
+                      </>
+                    ) : (
+                      <>
+                        <Users className="h-3.5 w-3.5 text-champagne" />
+                        Social Mode • Spontaneous Hangouts
+                      </>
+                    )}
+                  </div>
+                  <h1 className="mt-1.5 text-2xl font-extrabold tracking-tight text-ivory">
+                    {isDating ? "Vibe Feed & Voice Drops" : "Local Crew Plans"}
+                  </h1>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setOnboardingOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-2xl border border-champagne/35 bg-coral-deep/15 px-3.5 py-2.5 text-xs font-bold text-ivory hover:bg-coral-deep/25"
+                  >
+                    <Mic className="h-3.5 w-3.5 text-champagne-soft" />
+                    Voice DNA
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setComposerOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-coral px-4 py-2.5 text-xs font-bold text-ivory shadow-coral transition hover:bg-coral-soft active:scale-95"
+                  >
+                    <Plus className="h-4 w-4" />
+                    New Vibe / Voice Note
+                  </button>
+                </div>
+              </div>
+
+              {/* Filter Pills */}
+              <div className="no-scrollbar mt-4 flex gap-2 overflow-x-auto">
+                {(
+                  [
+                    { id: "all", label: "All Vibes", icon: Flame },
+                    { id: "hangout", label: "Live Hangouts", icon: CalendarHeart },
+                    { id: "voice_vibe", label: "Voice Vibes", icon: Mic },
+                    { id: "moment", label: "Moments", icon: Sparkles },
+                  ] as const
+                ).map((f) => {
                   const Icon = f.icon;
-                  const selected = feedKind === f.id;
+                  const active = kindFilter === f.id;
                   return (
                     <button
                       key={f.id}
-                      onClick={() => setFeedKind(f.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
-                        selected
-                          ? isDating
-                            ? "border-rose-500/50 bg-rose-500/20 text-white"
-                            : "border-cyan-400/50 bg-cyan-500/20 text-white"
-                          : "border-white/10 bg-white/[0.03] text-zinc-400 hover:text-zinc-200"
+                      type="button"
+                      onClick={() => setKindFilter(f.id)}
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                        active
+                          ? "border-ivory/30 bg-ivory text-espresso"
+                          : "border-ivory/10 bg-espresso/30 text-taupe-soft hover:text-ivory"
                       }`}
                     >
                       <Icon className="h-3.5 w-3.5" />
@@ -248,126 +304,206 @@ export default function YXORAppPage() {
                   );
                 })}
               </div>
-            )}
+            </div>
 
-            <div className="relative min-w-[210px] flex-1 sm:max-w-xs">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
-              <input
-                type="text"
-                value={feedSearch}
-                onChange={(e) => setFeedSearch(e.target.value)}
-                placeholder="Filter KBBQ, vinyl, skate, 35mm..."
-                className="w-full rounded-full border border-white/10 bg-white/[0.03] py-1.5 pl-8 pr-3 text-xs text-zinc-200 placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+            {loading && posts.length === 0 ? (
+              <div className="space-y-4">
+                {[1, 2, 3].map((n) => (
+                  <div
+                    key={n}
+                    className="skeleton h-64 rounded-[2rem] border border-ivory/[0.06]" aria-hidden="true"
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="space-y-5">
+                {posts.length === 0 && (
+                  <div className="luxury-card flex flex-col items-center rounded-[2rem] p-12 text-center">
+                    <h2 className="font-display text-2xl font-semibold text-ivory">No vibes here yet</h2>
+                    <p className="mt-2 max-w-sm text-sm leading-relaxed text-taupe">
+                      Be the first voice in this feed. Drop a plan, a moment, or a voice note and let people match your energy.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setComposerOpen(true)}
+                      className="mt-5 inline-flex items-center gap-2 rounded-full bg-coral px-6 py-3 text-sm font-bold text-ivory shadow-coral transition hover:bg-coral-soft active:scale-95"
+                    >
+                      <Plus className="h-4 w-4" />
+                      New Vibe / Voice Note
+                    </button>
+                  </div>
+                )}
+                {posts.map((post) => (
+                  <VibeFeedCard
+                    key={post.id}
+                    post={post}
+                    viewerId={viewerId}
+                    activeMode={activeMode}
+                    onPostUpdated={(updated) =>
+                      setPosts((prev) =>
+                        prev.map((p) => (p.id === updated.id ? updated : p))
+                      )
+                    }
+                    onOpenCompatibility={(uid) => setCompatTargetId(uid)}
+                    onStartChatWithUser={(uid) => handleSparkAndChat(uid)}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 4. MY VIBE PROFILE TAB */}
+        {activeTab === "profile" && viewer && (
+          <div className="mx-auto max-w-3xl space-y-6">
+            <div className="luxury-card relative overflow-hidden rounded-[2rem]">
+              <div
+                className="h-36 bg-gradient-to-r from-coral-deep/80 via-coral/60 to-champagne/50"
               />
+              <div className="px-6 pb-6">
+                <div className="-mt-12 flex flex-wrap items-end justify-between gap-4">
+                  <div className="flex items-end gap-4">
+                    <Avatar
+                      src={viewer.avatar_url}
+                      name={viewer.display_name}
+                      online={true}
+                      size="xl"
+                      className="rounded-full ring-4 ring-[#151210]"
+                    />
+                    <div className="pb-1">
+                      <div className="flex items-center gap-1.5">
+                        <h2 className="font-display text-3xl font-semibold text-ivory">
+                          {viewer.display_name}, {viewer.age}
+                        </h2>
+                        {viewer.is_verified && (
+                          <BadgeCheck className="h-5 w-5 text-champagne" />
+                        )}
+                      </div>
+                      <p className="flex flex-wrap items-center gap-2 text-xs text-taupe">
+                        <span>{viewer.handle}</span>
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="h-3 w-3 text-coral-soft" />
+                          {viewer.neighborhood}, {viewer.city}
+                        </span>
+                        {viewer.occupation && (
+                          <span className="inline-flex items-center gap-1">
+                            <Briefcase className="h-3 w-3" />
+                            {viewer.occupation}
+                          </span>
+                        )}
+                        {viewer.height && (
+                          <span className="inline-flex items-center gap-1">
+                            <Ruler className="h-3 w-3" />
+                            {viewer.height}
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setOnboardingOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-2xl bg-gradient-to-r from-coral to-coral-deep px-4 py-2.5 text-xs font-bold text-ivory shadow-lg shadow-coral/25"
+                  >
+                    <Mic className="h-3.5 w-3.5" />
+                    Re-Record Voice Vibe DNA
+                  </button>
+                </div>
+
+                <p className="mt-5 text-sm leading-relaxed text-ivory-dim">
+                  {viewer.bio}
+                </p>
+
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {viewer.vibe_tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="rounded-full border border-ivory/10 bg-ivory/[0.04] px-3 py-1 text-xs font-medium text-ivory-dim"
+                    >
+                      #{tag}
+                    </span>
+                  ))}
+                </div>
+
+                {viewer.vibe_dna && (
+                  <div className="mt-6 grid gap-3 sm:grid-cols-2">
+                    <div className="rounded-2xl border border-coral/25 bg-coral/[0.07] p-4">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-coral-pale">
+                        Who I Am (Vector 1)
+                      </div>
+                      <p className="mt-1.5 text-xs leading-relaxed text-ivory-dim">
+                        {viewer.vibe_dna.who_i_am_summary}
+                      </p>
+                    </div>
+                    <div className="rounded-2xl border border-champagne/25 bg-champagne-deep/[0.07] p-4">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-champagne-soft">
+                        Who I Vibe With (Vector 2)
+                      </div>
+                      <p className="mt-1.5 text-xs leading-relaxed text-ivory-dim">
+                        {viewer.vibe_dna.who_i_vibe_with_summary}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                <div className="mt-6 grid gap-3 sm:grid-cols-2">
+                  {viewer.vibe_prompts.map((prompt, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-2xl border border-ivory/[0.08] bg-ivory/[0.03] p-4"
+                    >
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-coral-pale">
+                        {prompt.question}
+                      </div>
+                      <p className="mt-1.5 text-sm leading-relaxed text-ivory">
+                        {prompt.answer}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
+        )}
+      </main>
 
-          {/* Feed Stream */}
-          {loadingFeed ? (
-            <div className="space-y-4">
-              {[1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  className="h-56 animate-pulse rounded-3xl border border-white/5 bg-white/[0.03]"
-                />
-              ))}
-            </div>
-          ) : posts.length === 0 ? (
-            <div className="glass-panel rounded-3xl p-10 text-center text-sm text-zinc-400">
-              No posts match that filter yet — drop the first local hangout!
-            </div>
-          ) : (
-            <div className="space-y-5">
-              {posts.map((post) => (
-                <VibeFeedCard
-                  key={post.id}
-                  post={post}
-                  viewerId={viewerId}
-                  activeMode={mode}
-                  onPostUpdated={(updated) =>
-                    setPosts((prev) =>
-                      prev.map((p) => (p.id === updated.id ? updated : p))
-                    )
-                  }
-                  onOpenCompatibility={(uid) => {
-                    setCompatTargetProfile(post.author);
-                    setCompatTargetId(uid);
-                  }}
-                  onStartChatWithUser={(uid) => handleSparkAndOpenChat(uid)}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 2: DUAL-VECTOR DAILY SLATE + CROSS-ENCODER DISCOVERY */}
-      {activeTab === "discover" && (
-        <DiscoveryView
-          candidates={candidates}
-          activeMode={mode}
-          loading={loadingDiscover}
-          antiScrollPolicy={antiScrollPolicy}
-          onSearchQuery={(q) => refreshDiscovery(q)}
-          onOpenCompatibility={(uid, prof) => {
-            setCompatTargetProfile(prof || null);
-            setCompatTargetId(uid);
-          }}
-          onSparkAndChat={(uid) => handleSparkAndOpenChat(uid)}
-          onOpenVoiceOnboarding={() => setOnboardingOpen(true)}
-        />
-      )}
-
-      {/* TAB 4: LIVE WEBSOCKET CHAT + AI WINGMAN */}
-      {activeTab === "chat" && (
-        <LiveChatView
-          matches={matches}
-          selectedMatchId={selectedMatchId}
-          onSelectMatch={(id) => setSelectedMatchId(id)}
-          viewerId={viewerId}
-          activeMode={mode}
-          onOpenCompatibility={(uid) => {
-            setCompatTargetProfile(null);
-            setCompatTargetId(uid);
-          }}
-        />
-      )}
-
-      {/* Post / Hangout Composer Modal */}
+      {/* Modals & Drawers */}
       <PostComposerModal
         open={composerOpen}
         onClose={() => setComposerOpen(false)}
         viewerId={viewerId}
-        defaultMode={mode}
-        onCreated={(created) => {
-          setPosts((prev) => [created, ...prev]);
+        defaultMode={activeMode}
+        onCreated={(post) => {
+          setPosts((prev) => [post, ...prev]);
+          setActiveTab("feed");
+          showToast("Published to Roxa Vibe Feed!");
         }}
       />
 
-      {/* Zero-Typing Voice Vibe Onboarding Modal */}
       <VoiceOnboardingModal
         open={onboardingOpen}
         onClose={() => setOnboardingOpen(false)}
         viewerId={viewerId}
-        activeMode={mode}
-        onCompleted={(updatedProf) => {
-          setViewer(updatedProf);
-          void refreshIdentityAndMatches(viewerId);
-          void refreshDiscovery();
+        activeMode={activeMode}
+        onCompleted={(updatedProfile) => {
+          setViewer(updatedProfile);
+          showToast(
+            "Dual-Vector Vibe DNA updated! Re-ranking your 24 matches..."
+          );
+          loadWorkspace(viewerId, activeMode, kindFilter);
         }}
       />
 
-      {/* AI Compatibility Breakdown Drawer */}
       <CompatibilityDrawer
         targetUserId={compatTargetId}
-        targetProfile={compatTargetProfile}
-        viewerId={viewerId}
-        activeMode={mode}
-        onClose={() => setCompatTargetId(null)}
-        onSendHangoutInvite={(uid, inviteText) =>
-          handleSparkAndOpenChat(uid, inviteText)
+        targetProfile={
+          personas.find((p) => p.user_id === compatTargetId) || null
         }
+        viewerId={viewerId}
+        activeMode={activeMode}
+        onClose={() => setCompatTargetId(null)}
+        onSendHangoutInvite={(uid, text) => handleSparkAndChat(uid, text)}
       />
-    </NavigationShell>
+    </div>
   );
 }

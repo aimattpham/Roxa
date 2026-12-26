@@ -20,49 +20,89 @@ import type {
   WingmanResponse,
 } from "./types";
 
-export const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://localhost:8000";
+const ENV_API_BASE = process.env.NEXT_PUBLIC_API_BASE || "";
+const ENV_WS_BASE = process.env.NEXT_PUBLIC_WS_BASE || "";
 
-export const WS_BASE =
-  process.env.NEXT_PUBLIC_WS_URL?.replace(/\/$/, "") || "ws://localhost:8000";
+export function getApiBase(): string {
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname || "localhost";
+    // If opened on iPhone/Android via Mac LAN IP, always talk to that same host:8000
+    if (
+      host !== "localhost" &&
+      host !== "127.0.0.1" &&
+      (!ENV_API_BASE || ENV_API_BASE.includes("localhost"))
+    ) {
+      const proto = window.location.protocol === "https:" ? "https:" : "http:";
+      return `${proto}//${host}:8000`;
+    }
+  }
+  return ENV_API_BASE || "http://localhost:8000";
+}
 
-async function apiFetch<T>(
+export function getWsBase(): string {
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname || "localhost";
+    if (
+      host !== "localhost" &&
+      host !== "127.0.0.1" &&
+      (!ENV_WS_BASE || ENV_WS_BASE.includes("localhost"))
+    ) {
+      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      return `${proto}//${host}:8000`;
+    }
+  }
+  return ENV_WS_BASE || "ws://localhost:8000";
+}
+
+export const API_BASE = ENV_API_BASE || "http://localhost:8000";
+export const WS_BASE = ENV_WS_BASE || "ws://localhost:8000";
+
+async function apiRequest<T>(
   path: string,
   viewerId: string,
-  init?: RequestInit
+  init: RequestInit = {}
 ): Promise<T> {
-  const headers = new Headers(init?.headers);
-  headers.set("Content-Type", "application/json");
-  if (viewerId) {
-    headers.set("X-Demo-User-Id", viewerId);
+  const headers = new Headers(init.headers || {});
+  if (!headers.has("Content-Type") && init.body) {
+    headers.set("Content-Type", "application/json");
   }
-  const res = await fetch(`${API_BASE}${path}`, {
+  headers.set("X-Demo-User-Id", viewerId);
+
+  const res = await fetch(`${getApiBase()}${path}`, {
     ...init,
     headers,
+    cache: "no-store",
   });
   if (!res.ok) {
-    let detail = `Request failed (${res.status})`;
+    let detail = `HTTP ${res.status}`;
     try {
-      const errBody = await res.json();
-      if (errBody?.detail) detail = String(errBody.detail);
+      const data = await res.json();
+      detail = data.detail || detail;
     } catch {
-      // ignore parse failure
+      // keep status text
     }
     throw new Error(detail);
   }
   return (await res.json()) as T;
 }
 
-export const yxorApi = {
+export const roxaApi = {
+  // Profiles & Personas
   getPersonas: (viewerId: string) =>
-    apiFetch<Profile[]>("/api/v1/profiles/personas", viewerId),
+    apiRequest<Profile[]>("/api/v1/profiles/personas", viewerId),
 
   getMe: (viewerId: string) =>
-    apiFetch<Profile>("/api/v1/profiles/me", viewerId),
+    apiRequest<Profile>("/api/v1/profiles/me", viewerId),
 
-  // --- Voice-First Onboarding ("Zero Typing" Spoken Vibe Interview) ---
+  getProfileVoiceIntro: (viewerId: string, userId: string) =>
+    apiRequest<VoicePreview>(
+      `/api/v1/profiles/${encodeURIComponent(userId)}/voice-intro`,
+      viewerId
+    ),
+
+  // Voice-First Zero-Typing Onboarding
   startOnboarding: (viewerId: string, mode: ActiveMode) =>
-    apiFetch<OnboardingSessionOut>("/api/v1/onboarding/session", viewerId, {
+    apiRequest<OnboardingSessionOut>("/api/v1/onboarding/start", viewerId, {
       method: "POST",
       body: JSON.stringify({ mode }),
     }),
@@ -71,13 +111,13 @@ export const yxorApi = {
     viewerId: string,
     payload: {
       session_id: string;
-      audio_wav_base64?: string | null;
-      transcript?: string | null;
+      audio_wav_base64?: string;
+      transcript?: string;
       store_audio_consent?: boolean;
       store_excerpts_consent?: boolean;
     }
   ) =>
-    apiFetch<OnboardingTurnResponse>("/api/v1/onboarding/turn", viewerId, {
+    apiRequest<OnboardingTurnResponse>("/api/v1/onboarding/turn", viewerId, {
       method: "POST",
       body: JSON.stringify(payload),
     }),
@@ -90,7 +130,7 @@ export const yxorApi = {
       store_excerpts_consent?: boolean;
     }
   ) =>
-    apiFetch<OnboardingCompleteResponse>(
+    apiRequest<OnboardingCompleteResponse>(
       "/api/v1/onboarding/complete",
       viewerId,
       {
@@ -99,16 +139,11 @@ export const yxorApi = {
       }
     ),
 
-  // --- Vibe Feed & Hangouts ---
-  getFeed: (
-    viewerId: string,
-    mode: ActiveMode,
-    kind: string = "all",
-    q: string = ""
-  ) => {
-    const params = new URLSearchParams({ mode, kind });
-    if (q.trim()) params.set("q", q.trim());
-    return apiFetch<VibePost[]>(`/api/v1/feed?${params.toString()}`, viewerId);
+  // Feed & Hangouts
+  getFeed: (viewerId: string, mode: ActiveMode, kind?: PostKind) => {
+    const qs = new URLSearchParams({ mode });
+    if (kind) qs.set("kind", kind);
+    return apiRequest<VibePost[]>(`/api/v1/feed?${qs.toString()}`, viewerId);
   },
 
   createPost: (
@@ -125,51 +160,40 @@ export const yxorApi = {
       max_spots?: number | null;
     }
   ) =>
-    apiFetch<VibePost>("/api/v1/feed/posts", viewerId, {
+    apiRequest<VibePost>("/api/v1/posts", viewerId, {
       method: "POST",
       body: JSON.stringify(payload),
     }),
 
   toggleReaction: (viewerId: string, postId: string, emoji: string) =>
-    apiFetch<VibePost>(`/api/v1/feed/posts/${postId}/react`, viewerId, {
+    apiRequest<VibePost>(`/api/v1/posts/${postId}/react`, viewerId, {
       method: "POST",
       body: JSON.stringify({ emoji }),
     }),
 
   toggleJoinHangout: (viewerId: string, postId: string) =>
-    apiFetch<VibePost>(`/api/v1/feed/posts/${postId}/join`, viewerId, {
+    apiRequest<VibePost>(`/api/v1/posts/${postId}/join`, viewerId, {
       method: "POST",
     }),
 
   getVoicePreview: (viewerId: string, postId: string) =>
-    apiFetch<VoicePreview>(
-      `/api/v1/feed/posts/${postId}/voice-preview`,
+    apiRequest<VoicePreview>(
+      `/api/v1/posts/${postId}/voice-preview`,
       viewerId
     ),
 
-  // --- Dual-Vector Daily Slate & Semantic Discovery ---
-  getDailySlate: (viewerId: string, mode: ActiveMode, slateSize = 4) => {
-    const params = new URLSearchParams({
-      mode,
-      slate_size: String(slateSize),
-    });
-    return apiFetch<DailySlateResponse>(
-      `/api/v1/discover/slate?${params.toString()}`,
+  // Discovery, Curated Daily Slate & Matches
+  discover: (viewerId: string, mode: ActiveMode) =>
+    apiRequest<DiscoverCandidate[]>(
+      `/api/v1/discover?mode=${mode}&limit=24`,
       viewerId
-    );
-  },
+    ),
 
-  discoverPeople: (viewerId: string, mode: ActiveMode, q: string = "") => {
-    const params = new URLSearchParams({ mode });
-    if (q.trim()) params.set("q", q.trim());
-    return apiFetch<DiscoverCandidate[]>(
-      `/api/v1/discover?${params.toString()}`,
+  getDailySlate: (viewerId: string, mode: ActiveMode, slateSize = 24) =>
+    apiRequest<DailySlateResponse>(
+      `/api/v1/discover/slate?mode=${mode}&slate_size=${slateSize}`,
       viewerId
-    );
-  },
-
-  listMatches: (viewerId: string) =>
-    apiFetch<MatchItem[]>("/api/v1/matches", viewerId),
+    ),
 
   sparkUser: (
     viewerId: string,
@@ -177,7 +201,7 @@ export const yxorApi = {
     mode: ActiveMode,
     action: "spark" | "pass" = "spark"
   ) =>
-    apiFetch<MatchItem>("/api/v1/matches/spark", viewerId, {
+    apiRequest<MatchItem>("/api/v1/matches/spark", viewerId, {
       method: "POST",
       body: JSON.stringify({
         target_user_id: targetUserId,
@@ -186,23 +210,28 @@ export const yxorApi = {
       }),
     }),
 
-  // --- Real-Time Chat, Voice Notes & Anti-Ghosting Pacing ---
-  listMessages: (viewerId: string, matchId: string) =>
-    apiFetch<ChatMessage[]>(`/api/v1/chat/${matchId}/messages`, viewerId),
+  getMatches: (viewerId: string) =>
+    apiRequest<MatchItem[]>("/api/v1/matches", viewerId),
 
-  sendMessageRest: (
+  // Chat, Voice Notes, Mutual Pacing & Check-Ins
+  getMessages: (viewerId: string, matchId: string) =>
+    apiRequest<ChatMessage[]>(`/api/v1/chat/${matchId}/messages`, viewerId),
+
+  sendMessage: (
     viewerId: string,
     matchId: string,
     content: string,
     isAiIcebreaker = false,
-    messageKind: MessageKind = "text"
+    messageKind: MessageKind = "text",
+    audioWavBase64?: string
   ) =>
-    apiFetch<ChatMessage>(`/api/v1/chat/${matchId}/messages`, viewerId, {
+    apiRequest<ChatMessage>(`/api/v1/chat/${matchId}/messages`, viewerId, {
       method: "POST",
       body: JSON.stringify({
         content,
         is_ai_icebreaker: isAiIcebreaker,
         message_kind: messageKind,
+        audio_wav_base64: audioWavBase64,
       }),
     }),
 
@@ -211,13 +240,13 @@ export const yxorApi = {
     matchId: string,
     messageId: string
   ) =>
-    apiFetch<VoicePreview>(
+    apiRequest<VoicePreview>(
       `/api/v1/chat/${matchId}/messages/${messageId}/voice-preview`,
       viewerId
     ),
 
-  getChatPacing: (viewerId: string, matchId: string) =>
-    apiFetch<PacingSignal>(`/api/v1/chat/${matchId}/pacing`, viewerId),
+  getPacingSignals: (viewerId: string, matchId: string) =>
+    apiRequest<PacingSignal>(`/api/v1/chat/${matchId}/pacing`, viewerId),
 
   sendVoiceCheckin: (
     viewerId: string,
@@ -226,24 +255,29 @@ export const yxorApi = {
       action?: "propose" | "accept";
       duration_minutes?: number;
       topic_hook?: string;
-    }
+    } = {}
   ) =>
-    apiFetch<ChatMessage>(`/api/v1/chat/${matchId}/checkin`, viewerId, {
+    apiRequest<ChatMessage>(`/api/v1/chat/${matchId}/checkin`, viewerId, {
       method: "POST",
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        action: payload.action ?? "propose",
+        duration_minutes: payload.duration_minutes ?? 5,
+        topic_hook: payload.topic_hook ?? "",
+      }),
     }),
 
   recapChat: (viewerId: string, matchId: string) =>
-    apiFetch<ChatRecap>(`/api/v1/chat/${matchId}/recap`, viewerId, {
+    apiRequest<ChatRecap>(`/api/v1/chat/${matchId}/recap`, viewerId, {
       method: "POST",
     }),
 
+  // Multi-Agent AI
   analyzeCompatibility: (
     viewerId: string,
     targetUserId: string,
     forceRefresh = false
   ) =>
-    apiFetch<CompatibilityResponse>("/api/v1/ai/compatibility", viewerId, {
+    apiRequest<CompatibilityResponse>("/api/v1/ai/compatibility", viewerId, {
       method: "POST",
       body: JSON.stringify({
         target_user_id: targetUserId,
@@ -251,24 +285,32 @@ export const yxorApi = {
       }),
     }),
 
-  getWingman: (viewerId: string, targetUserId: string, matchId?: string) =>
-    apiFetch<WingmanResponse>("/api/v1/ai/wingman", viewerId, {
+  getWingmanIcebreakers: (
+    viewerId: string,
+    targetUserId: string,
+    toneHint = ""
+  ) =>
+    apiRequest<WingmanResponse>("/api/v1/ai/wingman/icebreakers", viewerId, {
       method: "POST",
       body: JSON.stringify({
         target_user_id: targetUserId,
-        match_id: matchId || null,
+        tone_hint: toneHint,
       }),
     }),
 
-  previewWingmanVoiceOpener: (viewerId: string, text: string) =>
-    apiFetch<VoiceOpenerPreview>("/api/v1/ai/wingman/voice-opener", viewerId, {
+  previewVoiceOpener: (viewerId: string, text: string) =>
+    apiRequest<VoiceOpenerPreview>(
+      "/api/v1/ai/wingman/voice-opener",
+      viewerId,
+      {
+        method: "POST",
+        body: JSON.stringify({ text }),
+      }
+    ),
+
+  suggestTags: (viewerId: string, text: string) =>
+    apiRequest<TagSuggestionResponse>("/api/v1/ai/tags/suggest", viewerId, {
       method: "POST",
       body: JSON.stringify({ text }),
-    }),
-
-  suggestTags: (viewerId: string, content: string) =>
-    apiFetch<TagSuggestionResponse>("/api/v1/ai/tags", viewerId, {
-      method: "POST",
-      body: JSON.stringify({ content }),
     }),
 };

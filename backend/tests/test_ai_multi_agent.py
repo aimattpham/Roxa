@@ -29,9 +29,9 @@ def _reset_router_health():
 
 @pytest.fixture()
 def client(tmp_path):
-    os.environ["YXOR_AUDIT_LOG"] = str(tmp_path / "ai_audit.jsonl")
+    os.environ["ROXA_AUDIT_LOG"] = str(tmp_path / "ai_audit.jsonl")
     settings = Settings(
-        database_url=f"sqlite+aiosqlite:///{tmp_path / 'yxor_ai.db'}",
+        database_url=f"sqlite+aiosqlite:///{tmp_path / 'roxa_ai.db'}",
         redis_url="memory://",
         qdrant_url=":memory:",
         use_fake_embeddings=True,
@@ -44,7 +44,7 @@ def client(tmp_path):
     )
     with TestClient(create_app(settings, seed_demo=True)) as tc:
         yield tc
-    os.environ.pop("YXOR_AUDIT_LOG", None)
+    os.environ.pop("ROXA_AUDIT_LOG", None)
 
 
 def test_task_based_routing_chains() -> None:

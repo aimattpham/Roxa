@@ -1,6 +1,6 @@
 """Append-only, SHA-256 hash-chained Trust & Safety audit ledger.
 
-Adapted directly from legacy YXOR `app/audit.py` to govern AI moderation
+Adapted directly from legacy Roxa `app/audit.py` to govern AI moderation
 decisions, blocked/flagged messages, and safety actions with tamper-evident
 cryptographic verification (`GET /api/v1/safety/audit/verify`).
 """
@@ -81,7 +81,7 @@ class AuditLog:
     @classmethod
     def from_settings(cls, settings=None) -> "AuditLog":
         configured = getattr(settings, "audit_log_path", "") if settings else ""
-        env_path = os.environ.get("YXOR_AUDIT_LOG", "").strip()
+        env_path = os.environ.get("ROXA_AUDIT_LOG", "").strip()
         return cls(configured or env_path or DEFAULT_AUDIT_PATH)
 
     def _tail_state_unlocked(self) -> tuple[int, str]:

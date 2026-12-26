@@ -1,37 +1,40 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle,
-  Bot,
-  Clock,
-  Cpu,
+  ArrowLeft,
+  BadgeCheck,
+  Briefcase,
+  ChevronDown,
+  ChevronUp,
   FileText,
   Mic,
-  PhoneCall,
+  Pause,
+  PhoneCall, Video,
   Play,
+  Search,
   Send,
-  ShieldCheck,
+  ShieldAlert,
   Sparkles,
   Volume2,
-  Wifi,
-  X,
+  Wand2,
 } from "lucide-react";
-import { yxorApi, WS_BASE } from "@/lib/api";
+import { getWsBase, roxaApi } from "@/lib/api";
 import type {
   ActiveMode,
   ChatMessage,
   ChatRecap,
-  MatchItem,
-  MessageKind,
+  MatchItem, Profile,
   PacingSignal,
   WingmanResponse,
 } from "@/lib/types";
+import { CallPreview } from "./CallPreview";
 import { Avatar } from "./Avatar";
 
 interface LiveChatViewProps {
+  viewer: Profile | null;
   matches: MatchItem[];
-  selectedMatchId: string | null;
+  activeMatchId: string | null;
   onSelectMatch: (matchId: string) => void;
   viewerId: string;
   activeMode: ActiveMode;
@@ -39,265 +42,280 @@ interface LiveChatViewProps {
 }
 
 export function LiveChatView({
-  matches,
-  selectedMatchId,
+  matches, viewer,
+  activeMatchId,
   onSelectMatch,
   viewerId,
   activeMode,
   onOpenCompatibility,
 }: LiveChatViewProps) {
-  const activeMatch =
-    matches.find((m) => m.id === selectedMatchId) || matches[0] || null;
-
+  const [call,setCall] = useState<"phone"|"video"|null>(null);
+  const [sending,setSending] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [mobileShowThread, setMobileShowThread] = useState(Boolean(activeMatchId));
   const [wsConnected, setWsConnected] = useState(false);
   const [partnerTyping, setPartnerTyping] = useState(false);
-  const [moderationWarning, setModerationWarning] = useState<string | null>(
-    null
-  );
-
-  // AI Wingman Drawer State
-  const [wingmanOpen, setWingmanOpen] = useState(true);
+  const [wingmanOpen, setWingmanOpen] = useState(false);
   const [wingman, setWingman] = useState<WingmanResponse | null>(null);
   const [loadingWingman, setLoadingWingman] = useState(false);
-  const [playingVoiceIdx, setPlayingVoiceIdx] = useState<string | null>(null);
-
-  // Mutual Pacing & Voice Check-In State
-  const [pacing, setPacing] = useState<PacingSignal | null>(null);
-  const [sendingCheckin, setSendingCheckin] = useState(false);
-
-  // Thread Recap State
   const [recap, setRecap] = useState<ChatRecap | null>(null);
   const [loadingRecap, setLoadingRecap] = useState(false);
+  const [pacing, setPacing] = useState<PacingSignal | null>(null);
+  const [sendingVoice, setSendingVoice] = useState(false);
+  const [sendingCheckin, setSendingCheckin] = useState(false);
+  const [playingMsgId, setPlayingMsgId] = useState<string | null>(null);
+  const [safetyError, setSafetyError] = useState<string | null>(null);
+  // Session-only "new" dot: API has no unread field, so track opened threads locally.
+  const [seenMatchIds, setSeenMatchIds] = useState<Set<string>>(new Set());
 
-  const wsRef = useRef<WebSocket | null>(null);
-  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const endRef = useRef<HTMLDivElement | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
+  const activeMatch =
+    matches.find((m) => m.id === activeMatchId) || matches[0] || null;
   const isDating = activeMode === "dating";
 
-  // Load initial messages & open real-time WebSocket room
+  const filteredMatches = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return matches;
+    return matches.filter(
+      (m) =>
+        m.partner.display_name.toLowerCase().includes(q) ||
+        m.partner.neighborhood.toLowerCase().includes(q) ||
+        (m.partner.occupation || "").toLowerCase().includes(q)
+    );
+  }, [matches, searchQuery]);
+
+  const onlineMatches = useMemo(
+    () => matches.filter((m) => m.partner.online),
+    [matches]
+  );
+
+  // Sync mobile view when parent selects a match (e.g. from Spark & Chat)
+  useEffect(() => {
+    if (activeMatchId) {
+      setMobileShowThread(true);
+    }
+  }, [activeMatchId]);
+
+  // Fetch messages & pacing when active match changes
   useEffect(() => {
     if (!activeMatch) return;
-    let closed = false;
-    setRecap(null);
+    let cancelled = false;
     setWingman(null);
-    setPacing(null);
-    setModerationWarning(null);
+    setRecap(null);
+    setSafetyError(null);
     setPartnerTyping(false);
 
-    yxorApi
-      .listMessages(viewerId, activeMatch.id)
-      .then((list) => {
-        if (!closed) setMessages(list);
-      })
-      .catch(() => {});
-
-    const wsUrl = `${WS_BASE}/ws/chat/${activeMatch.id}?user_id=${encodeURIComponent(
-      viewerId
-    )}`;
-    try {
-      const ws = new WebSocket(wsUrl);
-      wsRef.current = ws;
-
-      ws.onopen = () => {
-        if (!closed) setWsConnected(true);
-      };
-      ws.onclose = () => {
-        if (!closed) setWsConnected(false);
-      };
-      ws.onerror = () => {
-        if (!closed) setWsConnected(false);
-      };
-      ws.onmessage = (evt) => {
-        try {
-          const payload = JSON.parse(evt.data);
-          if (payload.type === "message" && payload.message) {
-            const incoming = payload.message as ChatMessage;
-            setMessages((prev) =>
-              prev.some((m) => m.id === incoming.id)
-                ? prev
-                : [...prev, incoming]
-            );
-            setPartnerTyping(false);
-          } else if (
-            payload.type === "typing" &&
-            payload.user_id !== viewerId
-          ) {
-            setPartnerTyping(Boolean(payload.is_typing));
-          } else if (payload.type === "moderation_blocked") {
-            setModerationWarning(
-              `YXOR Safety Moderation Agent blocked message: ${payload.reason}`
-            );
-          }
-        } catch {
-          // ignore malformed event
+    Promise.all([
+      roxaApi.getMessages(viewerId, activeMatch.id),
+      roxaApi.getPacingSignals(viewerId, activeMatch.id).catch(() => null),
+    ])
+      .then(([msgs, pacingData]) => {
+        if (!cancelled) {
+          setMessages(prev => [...msgs, ...prev.filter(m=>!msgs.some(x=>x.id===m.id))]);
+          setPacing(pacingData);
         }
-      };
-    } catch {
-      setWsConnected(false);
-    }
+      })
+      .catch(() => { if (!cancelled) setSafetyError("Could not load this conversation. Reconnecting…"); });
 
     return () => {
-      closed = true;
-      if (wsRef.current) {
-        wsRef.current.close();
-        wsRef.current = null;
-      }
+      cancelled = true;
     };
   }, [activeMatch?.id, viewerId]);
 
-  // Refresh Anti-Ghosting Mutual Pacing signals whenever thread updates
+  // Open real-time WebSocket connection (dynamic LAN/localhost host)
   useEffect(() => {
     if (!activeMatch) return;
-    let cancelled = false;
-    yxorApi
-      .getChatPacing(viewerId, activeMatch.id)
-      .then((p) => {
-        if (!cancelled) setPacing(p);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [activeMatch?.id, viewerId, messages.length]);
+    const url = `${getWsBase()}/ws/chat/${activeMatch.id}?user_id=${encodeURIComponent(
+      viewerId
+    )}`;
+    const ws = new WebSocket(url);
 
-  // Auto-scroll on new messages
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length, partnerTyping]);
+    ws.onopen = () => setWsConnected(true);
+    ws.onclose = () => { setWsConnected(false); setPartnerTyping(false); };
+    ws.onerror = () => setWsConnected(false);
 
-  // Load Wingman suggestions when Wingman drawer is open
-  useEffect(() => {
-    if (!activeMatch || !wingmanOpen) return;
-    let cancelled = false;
-    async function fetchWingman() {
+    ws.onmessage = (evt) => {
       try {
-        setLoadingWingman(true);
-        const res = await yxorApi.getWingman(
-          viewerId,
-          activeMatch!.partner.user_id,
-          activeMatch!.id
-        );
-        if (!cancelled) setWingman(res);
-      } catch {
-        // ignore
-      } finally {
-        if (!cancelled) setLoadingWingman(false);
-      }
-    }
-    fetchWingman();
-    return () => {
-      cancelled = true;
-    };
-  }, [activeMatch?.id, viewerId, wingmanOpen]);
-
-  function handleInputChange(value: string) {
-    setDraft(value);
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.send(
-        JSON.stringify({ type: "typing", is_typing: value.length > 0 })
-      );
-      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
-      typingTimeoutRef.current = setTimeout(() => {
-        if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-          wsRef.current.send(
-            JSON.stringify({ type: "typing", is_typing: false })
+        const data = JSON.parse(evt.data);
+        if (data.type === "message" && data.message) {
+          const incoming: ChatMessage = data.message;
+          setMessages((prev) =>
+            prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]
           );
+          if (incoming.sender_id !== viewerId) {
+            setPartnerTyping(false);
+          }
+          roxaApi
+            .getPacingSignals(viewerId, activeMatch.id)
+            .then(setPacing)
+            .catch(() => {});
+        } else if (data.type === "typing" && data.user_id !== viewerId) {
+          setPartnerTyping(Boolean(data.is_typing));
+        } else if (data.type === "moderation_blocked") {
+          setSafetyError(data.reason || "Blocked by Roxa Safety Guard.");
         }
-      }, 1800);
-    }
-  }
+      } catch {
+        // ignore non-json frames
+      }
+    };
 
-  async function sendText(
-    content: string,
-    isAiIcebreaker = false,
-    messageKind: MessageKind = "text"
-  ) {
-    if (!activeMatch || !content.trim()) return;
-    setModerationWarning(null);
-    const trimmed = content.trim();
+    return () => {
+      ws.onmessage = ws.onclose = ws.onerror = ws.onopen = null;
+      ws.close();
+      audioRef.current?.pause();
+    };
+  }, [activeMatch?.id, viewerId]);
 
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.send(
-        JSON.stringify({
-          type: messageKind === "text" ? "message" : messageKind,
-          message_kind: messageKind,
-          content: trimmed,
-          is_ai_icebreaker: isAiIcebreaker,
-        })
-      );
-      if (messageKind === "text") setDraft("");
-      return;
-    }
+  useEffect(() => {
+    const stream = endRef.current?.parentElement;
+    if (stream) stream.scrollTop = stream.scrollHeight;
+  }, [messages, partnerTyping]);
 
+  // Keep receiving replies when the socket drops. The parent keys each thread by viewer and match.
+  useEffect(() => {
+    if (!activeMatch || (wsConnected && !safetyError?.startsWith("Could not load"))) return;
+    let cancelled = false;
+    let running = false;
+    const timer = window.setInterval(async () => {
+      if (running || document.hidden) return;
+      running = true;
+      try {
+        const fresh = await roxaApi.getMessages(viewerId, activeMatch.id);
+        if (!cancelled) {
+          setMessages(prev => fresh.length > prev.length ? fresh : prev);
+          setSafetyError(prev => prev?.startsWith("Could not load") ? null : prev);
+        }
+      } catch { /* Retry on the next tick. */ }
+      finally { running = false; }
+    }, 3000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [wsConnected, activeMatch?.id, viewerId, safetyError]);
+
+  async function handleSend(text: string, isAiIcebreaker = false) {
+    if (!activeMatch || !text.trim() || sending) return;
+    setSafetyError(null);
+    setSending(true);
+    const clean = text.trim();
+    // HTTP confirms persistence or moderation. Socket echoes are deduplicated by message ID.
     try {
-      const saved = await yxorApi.sendMessageRest(
+      const sent = await roxaApi.sendMessage(
         viewerId,
         activeMatch.id,
-        trimmed,
-        isAiIcebreaker,
-        messageKind
+        clean,
+        isAiIcebreaker
       );
       setMessages((prev) =>
-        prev.some((m) => m.id === saved.id) ? prev : [...prev, saved]
+        prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]
       );
-      if (messageKind === "text") setDraft("");
+      setDraft(prev => prev.trim() === clean ? "" : prev);
+      setWingmanOpen(false);
+
     } catch (err) {
-      setModerationWarning(
-        err instanceof Error ? err.message : "Message blocked by Safety Guard"
+      setSafetyError(
+        err instanceof Error ? err.message : "Could not send message"
       );
-    }
+    } finally { setSending(false); }
   }
 
-  async function handlePreviewWingmanAudio(text: string, key: string) {
+  async function handleSendVoiceNote() {
+    if (!activeMatch || sendingVoice) return;
+    setSafetyError(null);
+    const spokenText =
+      draft.trim() ||
+      `Hey ${activeMatch.partner.display_name.split(" ")[0]}! Dropping a quick voice note — your energy stood out immediately, down to grab a drink or coffee in ${activeMatch.partner.neighborhood} this week?`;
     try {
-      setPlayingVoiceIdx(key);
-      const res = await yxorApi.previewWingmanVoiceOpener(viewerId, text);
-      const audio = new Audio(`data:audio/wav;base64,${res.audio_wav_base64}`);
-      audio.onended = () => setPlayingVoiceIdx(null);
-      await audio.play();
-    } catch {
-      setPlayingVoiceIdx(null);
-    }
-  }
-
-  async function handlePlayMessageVoiceNote(msgId: string) {
-    if (!activeMatch) return;
-    try {
-      setPlayingVoiceIdx(msgId);
-      const res = await yxorApi.getMessageVoicePreview(
+      setSendingVoice(true);
+      const sent = await roxaApi.sendMessage(
         viewerId,
         activeMatch.id,
-        msgId
+        spokenText,
+        false,
+        "voice_note"
       );
-      const audio = new Audio(`data:audio/wav;base64,${res.audio_wav_base64}`);
-      audio.onended = () => setPlayingVoiceIdx(null);
-      await audio.play();
-    } catch {
-      setPlayingVoiceIdx(null);
+      setMessages((prev) =>
+        prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]
+      );
+      setDraft("");
+
+    } catch (err) {
+      setSafetyError(
+        err instanceof Error ? err.message : "Could not send voice note"
+      );
+    } finally {
+      setSendingVoice(false);
     }
   }
 
-  async function handleSendCheckin(action: "propose" | "accept" = "propose") {
+  async function handleVoiceCheckin(action: "propose" | "accept" = "propose") {
     if (!activeMatch || sendingCheckin) return;
+    setSafetyError(null);
     try {
       setSendingCheckin(true);
-      const saved = await yxorApi.sendVoiceCheckin(viewerId, activeMatch.id, {
+      const sent = await roxaApi.sendVoiceCheckin(viewerId, activeMatch.id, {
         action,
         duration_minutes: 5,
-        topic_hook: pacing?.suggested_checkin_topic || "",
+        topic_hook:
+          pacing?.suggested_checkin_topic ||
+          `5-min voice check & ${activeMatch.partner.neighborhood} spot`,
       });
       setMessages((prev) =>
-        prev.some((m) => m.id === saved.id) ? prev : [...prev, saved]
+        prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]
       );
+
     } catch (err) {
-      setModerationWarning(
-        err instanceof Error ? err.message : "Could not send Voice Check-In card"
+      setSafetyError(
+        err instanceof Error ? err.message : "Could not send voice check-in"
       );
     } finally {
       setSendingCheckin(false);
+    }
+  }
+
+  async function handlePlayMessageVoice(msg: ChatMessage) {
+    if (!activeMatch) return;
+    if (playingMsgId === msg.id && audioRef.current) {
+      audioRef.current.pause();
+      setPlayingMsgId(null);
+      return;
+    }
+    try {
+      const preview = await roxaApi.getMessageVoicePreview(
+        viewerId,
+        activeMatch.id,
+        msg.id
+      );
+      const audio = new Audio(
+        `data:audio/wav;base64,${preview.audio_wav_base64}`
+      );
+      audioRef.current = audio;
+      setPlayingMsgId(msg.id);
+      audio.onended = () => setPlayingMsgId(null);
+      await audio.play();
+    } catch {
+      setPlayingMsgId(null);
+    }
+  }
+
+  async function handleLoadWingman() {
+    if (!activeMatch) return;
+    setWingmanOpen(true);
+    try {
+      setLoadingWingman(true);
+      const res = await roxaApi.getWingmanIcebreakers(
+        viewerId,
+        activeMatch.partner.user_id
+      );
+      setWingman(res);
+    } catch (err) {
+      setSafetyError(
+        err instanceof Error ? err.message : "AI Wingman unavailable"
+      );
+    } finally {
+      setLoadingWingman(false);
     }
   }
 
@@ -305,7 +323,7 @@ export function LiveChatView({
     if (!activeMatch) return;
     try {
       setLoadingRecap(true);
-      const res = await yxorApi.recapChat(viewerId, activeMatch.id);
+      const res = await roxaApi.recapChat(viewerId, activeMatch.id);
       setRecap(res);
     } catch {
       // ignore
@@ -314,39 +332,109 @@ export function LiveChatView({
     }
   }
 
-  if (!activeMatch) {
+  if (matches.length === 0) {
     return (
-      <div className="glass-panel rounded-3xl p-12 text-center">
-        <p className="text-sm text-zinc-400">
-          No active sparks yet — head to Daily Slate or Vibe Feed to start a
-          spoken conversation!
+      <div className="luxury-card flex flex-col items-center justify-center rounded-[2rem] p-12 text-center">
+        <Sparkles className="h-8 w-8 text-coral-soft" />
+        <h3 className="mt-3 text-lg font-bold text-ivory">No matches yet</h3>
+        <p className="mt-1 max-w-sm text-xs text-taupe">
+          Head over to Discover and tap Match &amp; Chat on anyone whose vibe
+          clicks. Your conversations will live here.
         </p>
       </div>
     );
   }
 
   return (
-    <div className="grid min-h-[72vh] gap-4 lg:grid-cols-12">
-      {/* Left Match Thread List */}
-      <div className="glass-panel flex flex-col rounded-3xl p-3.5 lg:col-span-4">
-        <div className="mb-3 flex items-center justify-between px-2">
-          <h2 className="text-sm font-bold text-white">Active Connections</h2>
-          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-zinc-300">
-            {matches.length}
-          </span>
+    <div className="luxury-card grid grid-rows-[minmax(0,1fr)] grid-cols-1 h-[calc(100dvh-11rem)] min-h-[330px] overflow-hidden rounded-[2rem] lg:h-[calc(100dvh-5rem)] md:grid-cols-[minmax(220px,29%)_minmax(0,1fr)]">
+      {/* Left Pane: Online Story Strip + Matches Inbox */}
+      <div
+        className={`min-h-0 min-w-0 flex-col border-r border-ivory/[0.08] bg-espresso/25 ${
+          mobileShowThread ? "hidden md:flex" : "flex"
+        }`}
+      >
+        <div className="border-b border-ivory/[0.07] p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-xl font-semibold text-ivory">Live Chat</h2>
+            <span className="rounded-full border border-coral/30 bg-coral/15 px-2.5 py-0.5 text-[11px] font-bold text-coral-pale">
+              {matches.length} Live
+            </span>
+          </div>
+
+          {/* Search Matches */}
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-taupe-dim" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search matches..."
+              className="w-full rounded-xl border border-ivory/10 bg-ivory/[0.04] py-2 pl-8 pr-3 text-xs text-ivory placeholder-taupe-dim focus:border-coral-soft/50 focus:outline-none"
+            />
+          </div>
+
+          {/* Horizontal Online Story Ring Strip */}
+          {onlineMatches.length > 0 && (
+            <div className="no-scrollbar flex gap-3 overflow-x-auto pt-1 pb-0.5">
+              {onlineMatches.slice(0, 10).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => {
+                    onSelectMatch(m.id);
+                    setMobileShowThread(true);
+                  }}
+                  className="flex shrink-0 flex-col items-center gap-1 group"
+                >
+                  <div className="rounded-full bg-gradient-to-tr from-coral via-coral-deep to-champagne-soft p-[2px] transition group-hover:scale-105">
+                    <div className="rounded-full bg-[#120F0D] p-[2px]">
+                      <Avatar
+                        src={m.partner.avatar_url}
+                        name={m.partner.display_name}
+                        online={m.partner.online}
+                        size="sm"
+                      />
+                    </div>
+                  </div>
+                  <span className="max-w-[52px] truncate text-[10px] font-medium text-taupe-soft">
+                    {m.partner.display_name.split(" ")[0]}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
-        <div className="space-y-1.5 overflow-y-auto">
-          {matches.map((m) => {
-            const selected = m.id === activeMatch.id;
+        {/* Scrollable Conversation List */}
+        <div className="flex-1 overflow-y-auto divide-y divide-ivory/[0.04]">
+          {filteredMatches.length === 0 && (
+            <div className="p-6 text-center">
+              <p className="text-sm font-semibold text-ivory">No conversations match “{searchQuery}”</p>
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="mt-3 rounded-full border border-champagne/40 px-4 py-2 text-xs font-bold text-champagne-soft transition hover:bg-champagne/10 active:scale-95"
+              >
+                Clear search
+              </button>
+            </div>
+          )}
+          {filteredMatches.map((m) => {
+            const selected = activeMatch?.id === m.id;
             return (
               <button
                 key={m.id}
-                onClick={() => onSelectMatch(m.id)}
-                className={`flex w-full items-center gap-3 rounded-2xl p-3 text-left transition ${
+                type="button"
+                onClick={() => {
+                  onSelectMatch(m.id);
+                  setSeenMatchIds((prev) => new Set(prev).add(m.id));
+                  setMobileShowThread(true);
+                }}
+                aria-label={`Open conversation with ${m.partner.display_name}`}
+                className={`flex w-full items-center gap-3 px-4 py-3.5 text-left transition active:bg-ivory/[0.06] ${
                   selected
-                    ? "bg-white/10 ring-1 ring-white/20"
-                    : "hover:bg-white/[0.04]"
+                    ? "bg-gradient-to-r from-coral/15 to-transparent border-l-2 border-coral"
+                    : "hover:bg-ivory/[0.04]"
                 }`}
               >
                 <Avatar
@@ -356,17 +444,23 @@ export function LiveChatView({
                   size="md"
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="truncate text-sm font-semibold text-white">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-sm font-semibold text-ivory">
                       {m.partner.display_name}
                     </span>
-                    <span className="shrink-0 rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold text-rose-300">
+                    <span className="shrink-0 rounded-full bg-ivory/[0.07] px-2 py-0.5 text-[10px] font-bold text-coral-pale">
                       {m.vibe_score}%
                     </span>
                   </div>
-                  <p className="mt-0.5 truncate text-xs text-zinc-400">
-                    {m.last_message_preview ||
-                      `Matched in ${m.mode} mode • Send a voice opener!`}
+                  <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-taupe">
+                    {m.last_message_preview && !selected && !seenMatchIds.has(m.id) && (
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-coral" aria-label="New message" />
+                    )}
+                    <span className="truncate">
+                      {m.last_message_preview
+                        ? m.last_message_preview
+                        : `${m.partner.neighborhood} • Say hi with a voice note`}
+                    </span>
                   </p>
                 </div>
               </button>
@@ -375,362 +469,352 @@ export function LiveChatView({
         </div>
       </div>
 
-      {/* Right Active WebSocket Chat Room + Anti-Ghosting Pacing + AI Wingman */}
-      <div className="glass-panel flex flex-col overflow-hidden rounded-3xl lg:col-span-8">
-        {/* Chat Room Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-white/[0.02] px-5 py-3.5">
-          <div className="flex items-center gap-3">
-            <Avatar
-              src={activeMatch.partner.avatar_url}
-              name={activeMatch.partner.display_name}
-              online={activeMatch.partner.online}
-              size="md"
-            />
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-white">
-                  {activeMatch.partner.display_name}
-                </span>
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                    wsConnected
-                      ? "bg-emerald-500/15 text-emerald-300"
-                      : "bg-zinc-700/50 text-zinc-400"
-                  }`}
-                >
-                  <Wifi className="h-2.5 w-2.5" />
-                  {wsConnected ? "WS Live" : "REST Mode"}
-                </span>
-              </div>
-              <div className="text-xs text-zinc-400">
-                {activeMatch.partner.neighborhood} •{" "}
-                {activeMatch.partner.status_text}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => handleSendCheckin("propose")}
-              disabled={sendingCheckin}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25"
-            >
-              <PhoneCall className="h-3.5 w-3.5 text-emerald-300" />
-              5-Min Voice Check-In
-            </button>
-            <button
-              onClick={handleRecap}
-              disabled={loadingRecap}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/10"
-            >
-              <FileText className="h-3.5 w-3.5 text-cyan-400" />
-              {loadingRecap ? "Recapping..." : "Catch Me Up"}
-            </button>
-            <button
-              onClick={() =>
-                onOpenCompatibility(activeMatch.partner.user_id)
-              }
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/10"
-            >
-              <Sparkles className="h-3.5 w-3.5 text-rose-400" />
-              {activeMatch.vibe_score}% Vibe
-            </button>
-            <button
-              onClick={() => setWingmanOpen((o) => !o)}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
-                wingmanOpen
-                  ? "border-violet-400/40 bg-violet-500/20 text-violet-200"
-                  : "border-white/10 bg-white/[0.04] text-zinc-300"
-              }`}
-            >
-              <Bot className="h-3.5 w-3.5" />
-              AI Wingman
-            </button>
-          </div>
-        </div>
-
-        {/* Anti-Ghosting Mutual Pacing Signal Bar */}
-        {pacing && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] bg-emerald-950/20 px-5 py-2.5 text-xs">
-            <div className="flex items-center gap-2 text-zinc-200">
-              <Clock className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-              <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
-                {pacing.reciprocity_status.replace("_", " ")}
-              </span>
-              <span className="text-zinc-300">{pacing.anti_ghosting_nudge}</span>
-            </div>
-            {pacing.ready_for_voice_checkin && (
+      {/* Right Pane: Active Luxury Thread */}
+      {activeMatch && (
+        <div
+          className={`min-w-0 min-h-0 flex-col bg-[#120F0D]/70 ${
+            mobileShowThread ? "flex" : "hidden md:flex"
+          }`}
+        >
+          {/* Thread Header */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ivory/[0.08] bg-espresso/30 px-4 py-3 backdrop-blur-xl">
+            <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
-                onClick={() => handleSendCheckin("propose")}
-                className="shrink-0 rounded-lg bg-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/35"
+                onClick={() => setMobileShowThread(false)}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-ivory/10 bg-ivory/[0.05] text-ivory-dim md:hidden"
               >
-                Drop Check-In Card →
+                <ArrowLeft className="h-4 w-4" />
               </button>
-            )}
-          </div>
-        )}
+              <Avatar
+                src={activeMatch.partner.avatar_url}
+                name={activeMatch.partner.display_name}
+                online={activeMatch.partner.online}
+                size="md"
+              />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="truncate text-sm font-bold text-ivory">
+                    {activeMatch.partner.display_name}, {activeMatch.partner.age}
+                  </span>
+                  {activeMatch.partner.is_verified && (
+                    <BadgeCheck className="h-4 w-4 shrink-0 text-champagne" />
+                  )}
+                </div>
+                <div className="flex items-center gap-2 text-[11px] text-taupe">
+                  <span className="inline-flex items-center gap-1">
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        activeMatch.partner.online || wsConnected
+                          ? "bg-sage"
+                          : "bg-taupe-dim"
+                      }`}
+                    />
+                    {partnerTyping
+                      ? "typing..."
+                      : activeMatch.partner.online
+                      ? "Online now"
+                      : activeMatch.partner.neighborhood}
+                  </span>
+                  {activeMatch.partner.occupation && (
+                    <span className="hidden sm:inline-flex items-center gap-1 truncate">
+                      • <Briefcase className="h-2.5 w-2.5" />
+                      {activeMatch.partner.occupation}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
 
-        {/* Optional Chat Recap Banner */}
-        {recap && (
-          <div className="border-b border-cyan-500/20 bg-cyan-500/10 px-5 py-3 text-xs text-cyan-100">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-cyan-300">
-                ⚡ Vibe &amp; Logistics Recap ({recap.message_count} msgs •{" "}
-                {recap.provider})
-              </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {call && <CallPreview viewer={viewer} partner={activeMatch.partner} initialVideo={call==="video"} onEnd={()=>setCall(null)} />}
+              <button type="button" aria-label="Preview phone call" onClick={()=>setCall("phone")} className="flex items-center gap-2 rounded-full bg-coral/20 px-3 py-2 text-xs font-bold text-coral-pale">
+                <PhoneCall size={16}/> Phone
+              </button>
+              <button type="button" aria-label="Preview video call" onClick={()=>setCall("video")} className="flex items-center gap-2 rounded-full bg-coral/20 px-3 py-2 text-xs font-bold text-coral-pale">
+                <Video size={16}/> Video
+              </button>
               <button
-                onClick={() => setRecap(null)}
-                className="text-cyan-300 hover:text-white"
+                type="button"
+                onClick={() => handleVoiceCheckin("propose")}
+                disabled={sendingCheckin}
+                title="Drop a 5-min Voice Vibe Check-In"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-sage/35 bg-sage-deep/15 px-3 py-1.5 text-xs font-semibold text-sage-soft transition hover:bg-sage-deep/25"
               >
-                <X className="h-3.5 w-3.5" />
+                <PhoneCall className="h-3.5 w-3.5" />
+                <span className="inline">Invite</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleRecap}
+                disabled={loadingRecap || messages.length === 0}
+                title="Summarize conversation"
+                className="hidden sm:inline-flex items-center gap-1 rounded-xl border border-ivory/10 bg-ivory/[0.04] px-2.5 py-1.5 text-xs font-medium text-taupe-soft hover:bg-ivory/10 disabled:opacity-40"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                Recap
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenCompatibility(activeMatch.partner.user_id)
+                }
+                aria-label={`Inspect compatibility, ${activeMatch.vibe_score} percent`}
+                className="inline-flex items-center gap-1 rounded-full border border-champagne/35 bg-champagne/[0.08] px-3 py-1.5 text-xs font-bold text-champagne-soft transition hover:bg-champagne/[0.16] active:scale-95"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {activeMatch.vibe_score}% Match
               </button>
             </div>
-            <p className="mt-1 whitespace-pre-line leading-relaxed">
+          </div>
+
+          {/* Optional Recap Banner */}
+          {recap && (
+            <div className="border-b border-champagne-deep/20 bg-champagne-deep/10 px-4 py-2.5 text-xs text-champagne-soft">
+              <span className="font-bold text-champagne-soft">Thread Recap: </span>
               {recap.summary}
-            </p>
-          </div>
-        )}
-
-        {/* Safety Moderation Alert Banner */}
-        {moderationWarning && (
-          <div className="flex items-center justify-between gap-2 border-b border-rose-500/30 bg-rose-500/15 px-5 py-2.5 text-xs text-rose-200">
-            <span className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
-              {moderationWarning}
-            </span>
-            <button onClick={() => setModerationWarning(null)}>
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
-
-        {/* Messages Stream */}
-        <div className="flex-1 space-y-3 overflow-y-auto p-5 max-h-[370px]">
-          {messages.map((msg) => {
-            const mine = msg.sender_id === viewerId;
-            const kind = msg.message_kind || "text";
-
-            if (kind === "voice_checkin") {
-              return (
-                <div
-                  key={msg.id}
-                  className="mx-auto max-w-md rounded-2xl border border-emerald-400/35 bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-cyan-500/15 p-3.5 text-xs text-emerald-100"
-                >
-                  <div className="flex items-center justify-between gap-2 font-bold text-emerald-300">
-                    <span className="inline-flex items-center gap-1.5">
-                      <PhoneCall className="h-3.5 w-3.5" />
-                      Low-Friction Voice Check-In Card
-                    </span>
-                    <span className="text-[10px] uppercase text-emerald-400">
-                      Anti-Ghosting
-                    </span>
-                  </div>
-                  <p className="mt-1.5 leading-relaxed text-zinc-100">
-                    {msg.content}
-                  </p>
-                  {!mine && !msg.content.includes("accepted") && (
-                    <button
-                      type="button"
-                      onClick={() => handleSendCheckin("accept")}
-                      className="mt-2.5 w-full rounded-xl bg-emerald-400 py-1.5 text-xs font-bold text-black transition hover:bg-emerald-300"
-                    >
-                      Accept 5-Min Voice Check-In
-                    </button>
-                  )}
-                </div>
-              );
-            }
-
-            return (
-              <div
-                key={msg.id}
-                className={`flex flex-col ${
-                  mine ? "items-end" : "items-start"
-                }`}
-              >
-                <div
-                  className={`max-w-[82%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
-                    mine
-                      ? isDating
-                        ? "bg-gradient-to-r from-rose-500 to-fuchsia-600 text-white"
-                        : "bg-gradient-to-r from-cyan-500 to-violet-600 text-white"
-                      : "border border-white/10 bg-white/[0.06] text-zinc-100"
-                  }`}
-                >
-                  {kind === "voice_note" && (
-                    <div className="mb-1.5 flex items-center justify-between gap-3 border-b border-white/15 pb-1.5 text-[11px]">
-                      <button
-                        type="button"
-                        onClick={() => handlePlayMessageVoiceNote(msg.id)}
-                        className="inline-flex items-center gap-1.5 font-bold hover:opacity-85"
-                      >
-                        <Play className="h-3 w-3 fill-current" />
-                        {playingVoiceIdx === msg.id
-                          ? "Playing 16 kHz..."
-                          : "Play Voice Note"}
-                      </button>
-                      <span className="inline-flex items-center gap-1 opacity-80">
-                        <Volume2 className="h-3 w-3" />
-                        16 kHz WAV
-                      </span>
-                    </div>
-                  )}
-                  {msg.content}
-                </div>
-                {msg.is_ai_icebreaker && (
-                  <span className="mt-1 text-[10px] text-violet-300">
-                    ✨ {kind === "voice_note" ? "Voice Opener" : "Sent"} via AI Wingman
-                  </span>
-                )}
-              </div>
-            );
-          })}
-
-          {partnerTyping && (
-            <div className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs text-zinc-300">
-              <span className="flex gap-1">
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-zinc-400" />
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-zinc-400 [animation-delay:0.15s]" />
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-zinc-400 [animation-delay:0.3s]" />
-              </span>
-              {activeMatch.partner.display_name.split(" ")[0]} is typing...
             </div>
           )}
-          <div ref={messagesEndRef} />
-        </div>
 
-        {/* Collapsible AI Wingman / Voice-Note-First Opener Drawer */}
-        {wingmanOpen && (
-          <div className="border-t border-violet-500/25 bg-gradient-to-b from-violet-950/35 to-[#0D0D15] px-5 py-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-violet-200">
-                <Bot className="h-4 w-4 text-violet-400" />
-                Voice-First AI Wingman (Grounded in Both Spoken Vibe Transcripts)
+          {/* Message Stream */}
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto [overflow-wrap:anywhere] px-4 py-4">
+            {/* Subtle Match Icebreaker Header */}
+            <div className="mx-auto max-w-md rounded-2xl border border-ivory/[0.06] bg-ivory/[0.025] px-4 py-2.5 text-center text-[11px] text-taupe">
+              Matched with{" "}
+              <span className="font-semibold text-ivory-dim">
+                {activeMatch.partner.display_name}
+              </span>{" "}
+              • {activeMatch.partner.intent || "Real chemistry"} •{" "}
+              {activeMatch.partner.neighborhood}
+            </div>
+
+            {messages.map((m) => {
+              const mine = m.sender_id === viewerId;
+              const isVoice = m.message_kind === "voice_note";
+              const isCheckin = m.message_kind === "voice_checkin";
+              const bars = m.waveform || [
+                0.35, 0.72, 0.55, 0.88, 0.62, 0.44, 0.9, 0.68, 0.5, 0.82, 0.6,
+                0.42, 0.78, 0.92, 0.58, 0.48,
+              ];
+
+              return (
+                <div
+                  key={m.id}
+                  className={`flex items-end gap-2 ${
+                    mine ? "justify-end" : "justify-start"
+                  }`}
+                >
+                  {!mine && (
+                    <Avatar
+                      src={activeMatch.partner.avatar_url}
+                      name={activeMatch.partner.display_name}
+                      size="xs"
+                      className="mb-1 shrink-0"
+                    />
+                  )}
+                  <div
+                    className={`max-w-[82%] sm:max-w-[74%] rounded-[1.35rem] px-4 py-2.5 text-[13.5px] leading-relaxed shadow-md ${
+                      isCheckin
+                        ? "border border-sage/40 bg-gradient-to-br from-sage-deep/20 via-sage-deep/10 to-espresso/50 text-sage-soft"
+                        : mine
+                        ? isDating
+                          ? "rounded-br-md bg-gradient-to-r from-coral to-coral-deep text-ivory"
+                          : "rounded-br-md bg-gradient-to-r from-champagne-deep to-coral-deep text-ivory"
+                        : "rounded-bl-md border border-ivory/10 bg-ivory/[0.07] text-ivory"
+                    }`}
+                  >
+                    {m.is_ai_icebreaker && (
+                      <div className="mb-1 inline-flex items-center gap-1 rounded-full bg-espresso/25 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-ivory/90">
+                        <Wand2 className="h-2.5 w-2.5" />
+                        Wingman Opener
+                      </div>
+                    )}
+
+                    {isCheckin ? (
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sage-soft">
+                          <PhoneCall className="h-3.5 w-3.5" />
+                          Voice Vibe Check-In
+                        </div>
+                        <p className="text-xs leading-relaxed">{m.content}</p>
+                        {!mine && !m.content.includes("accepted") && (
+                          <button
+                            type="button"
+                            onClick={() => handleVoiceCheckin("accept")}
+                            className="rounded-xl bg-sage px-3 py-1.5 text-[11px] font-bold text-espresso hover:bg-sage-soft"
+                          >
+                            Accept 5-Min Voice Check-In
+                          </button>
+                        )}
+                      </div>
+                    ) : isVoice ? (
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => handlePlayMessageVoice(m)}
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ivory text-espresso shadow transition hover:scale-105"
+                          >
+                            {playingMsgId === m.id ? (
+                              <Pause className="h-3.5 w-3.5 fill-current" />
+                            ) : (
+                              <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
+                            )}
+                          </button>
+                          <div className="flex h-6 min-w-[130px] flex-1 items-center gap-0.5">
+                            {bars.slice(0, 18).map((amp, i) => (
+                              <div
+                                key={i}
+                                style={{ height: `${Math.max(22, amp * 100)}%` }}
+                                className={`flex-1 rounded-full ${
+                                  playingMsgId === m.id
+                                    ? "bg-champagne-soft animate-eq"
+                                    : "bg-ivory/75"
+                                }`}
+                              />
+                            ))}
+                          </div>
+                          <Volume2 className="h-3.5 w-3.5 shrink-0 opacity-80" />
+                        </div>
+                        <p className="border-t border-ivory/15 pt-1.5 text-xs italic opacity-95">
+                          &ldquo;{m.content}&rdquo;
+                        </p>
+                      </div>
+                    ) : (
+                      <p>{m.content}</p>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+
+            {/* Live Animated Typing Bubble */}
+            {partnerTyping && (
+              <div className="flex items-end gap-2">
+                <Avatar
+                  src={activeMatch.partner.avatar_url}
+                  name={activeMatch.partner.display_name}
+                  size="xs"
+                  className="mb-1 shrink-0"
+                />
+                <div className="inline-flex items-center gap-1.5 rounded-2xl rounded-bl-md border border-ivory/10 bg-ivory/[0.07] px-4 py-3">
+                  <span className="h-1.5 w-1.5 rounded-full bg-coral-soft animate-bounce" />
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-champagne animate-bounce"
+                    style={{ animationDelay: "0.15s" }}
+                  />
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-champagne animate-bounce"
+                    style={{ animationDelay: "0.3s" }}
+                  />
+                </div>
               </div>
-              {wingman && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-medium text-emerald-300">
-                  <ShieldCheck className="h-3 w-3" />
-                  Safety Agent: {wingman.moderation.decision.toUpperCase()}
-                </span>
+            )}
+            <div ref={endRef} />
+          </div>
+
+          {/* Collapsible AI Wingman Tray */}
+          <div className="border-t border-ivory/[0.07] bg-espresso/35 px-4 py-2">
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() =>
+                  wingman ? setWingmanOpen((o) => !o) : handleLoadWingman()
+                }
+                disabled={loadingWingman}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-champagne-soft hover:text-champagne-soft"
+              >
+                <Wand2 className="h-3.5 w-3.5" />
+                {loadingWingman
+                  ? "Crafting personalized openers..."
+                  : "AI Wingman Openers"}
+                {wingman &&
+                  (wingmanOpen ? (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  ))}
+              </button>
+
+              {wingman && wingmanOpen && (
+                <button
+                  type="button"
+                  onClick={handleLoadWingman}
+                  className="text-[11px] text-taupe hover:text-ivory"
+                >
+                  Refresh
+                </button>
               )}
             </div>
 
-            {loadingWingman ? (
-              <p className="mt-2 text-xs text-zinc-400">
-                Running LangGraph Icebreaker → Safety Moderation nodes...
-              </p>
-            ) : wingman ? (
-              <div className="mt-2.5 space-y-2">
-                <div className="grid gap-2 sm:grid-cols-3">
-                  {wingman.icebreakers.options.map((opt, idx) => {
-                    const key = `wm_${idx}`;
-                    return (
-                      <div
-                        key={idx}
-                        className="flex flex-col justify-between rounded-2xl border border-white/10 bg-black/40 p-3 transition hover:border-violet-400/40"
-                      >
-                        <div>
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="rounded-md bg-violet-500/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-violet-300">
-                              {opt.style.replace("_", " ")}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handlePreviewWingmanAudio(opt.message, key)
-                              }
-                              className="inline-flex items-center gap-1 text-[10px] font-semibold text-fuchsia-300 hover:text-white"
-                            >
-                              <Play className="h-2.5 w-2.5 fill-current" />
-                              {playingVoiceIdx === key ? "Playing..." : "16k WAV"}
-                            </button>
-                          </div>
-                          <p className="mt-1.5 text-xs leading-relaxed text-zinc-200">
-                            &ldquo;{opt.message}&rdquo;
-                          </p>
-                        </div>
-                        <div className="mt-2.5 flex items-center justify-between gap-1.5 border-t border-white/[0.06] pt-2">
-                          <button
-                            type="button"
-                            onClick={() => sendText(opt.message, true, "text")}
-                            className="text-[11px] font-medium text-zinc-400 hover:text-white"
-                          >
-                            Text
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              sendText(opt.message, true, "voice_note")
-                            }
-                            className="inline-flex items-center gap-1 rounded-lg bg-violet-500/25 px-2.5 py-1 text-[11px] font-semibold text-violet-200 hover:bg-violet-500/40"
-                          >
-                            <Mic className="h-3 w-3" />
-                            Send Voice Note
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
-                  <span>💡 Tip: {wingman.icebreakers.wingman_tip}</span>
-                  <span className="inline-flex items-center gap-1 text-[10px] text-zinc-500">
-                    <Cpu className="h-3 w-3" />
-                    {wingman.routing
-                      .map((r) => `${r.node.split("_")[0]}:${r.provider}`)
-                      .join(" → ")}
-                  </span>
-                </div>
+            {wingman && wingmanOpen && (
+              <div className="mt-2.5 grid gap-2 pb-1 sm:grid-cols-3">
+                {wingman.icebreakers.options.map((opt, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => handleSend(opt.message, true)}
+                    className="rounded-xl border border-ivory/10 bg-ivory/[0.04] p-2.5 text-left transition hover:border-coral-soft/40 hover:bg-coral/10"
+                  >
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-coral-pale">
+                      {opt.style.replace("_", " ")}
+                    </div>
+                    <p className="mt-1 line-clamp-3 text-[11px] leading-snug text-ivory-dim">
+                      {opt.message}
+                    </p>
+                  </button>
+                ))}
               </div>
-            ) : null}
+            )}
           </div>
-        )}
 
-        {/* Message Input Composer */}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            sendText(draft, false, "text");
-          }}
-          className="flex items-center gap-2 border-t border-white/[0.08] bg-[#0B0B11] p-3.5"
-        >
-          <input
-            type="text"
-            value={draft}
-            onChange={(e) => handleInputChange(e.target.value)}
-            placeholder={`Message or send a voice note to ${activeMatch.partner.display_name.split(" ")[0]}...`}
-            className="flex-1 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
-          />
-          <button
-            type="button"
-            disabled={!draft.trim()}
-            title="Send as 16 kHz Voice Note"
-            onClick={() => {
-              const txt = draft;
-              setDraft("");
-              void sendText(txt, false, "voice_note");
+          {safetyError && (
+            <div className="flex items-center gap-2 border-t border-coral/30 bg-coral/15 px-4 py-2 text-xs text-coral-pale">
+              <ShieldAlert className="h-4 w-4 shrink-0 text-coral-soft" />
+              <span>{safetyError}</span>
+            </div>
+          )}
+
+          {/* Composer Bar */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSend(draft, false);
             }}
-            className="flex h-10 items-center gap-1 rounded-2xl border border-fuchsia-400/35 bg-fuchsia-500/15 px-3 text-xs font-semibold text-fuchsia-200 transition hover:bg-fuchsia-500/25 disabled:opacity-40"
+            className="flex items-center gap-2 border-t border-ivory/[0.08] bg-espresso/45 p-3"
           >
-            <Mic className="h-3.5 w-3.5" />
-            Voice
-          </button>
-          <button
-            type="submit"
-            disabled={!draft.trim()}
-            aria-label="Send message"
-            className={`flex h-10 w-10 items-center justify-center rounded-2xl text-white shadow transition disabled:opacity-40 ${
-              isDating
-                ? "bg-gradient-to-r from-rose-500 to-fuchsia-600"
-                : "bg-gradient-to-r from-cyan-500 to-violet-600"
-            }`}
-          >
-            <Send className="h-4 w-4" />
-          </button>
-        </form>
-      </div>
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full border border-ivory/[0.12] bg-smoked-2/80 p-1.5 shadow-warm transition focus-within:border-coral/50">
+            <button
+              type="button"
+              onClick={handleSendVoiceNote}
+              disabled={sendingVoice}
+              aria-label="Record and send a voice note"
+              className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full border border-champagne/35 bg-champagne/[0.08] px-3 text-xs font-bold text-champagne-soft transition hover:bg-champagne/[0.16] active:scale-95 disabled:opacity-40"
+            >
+              <Mic className="h-4 w-4" />
+              <span className="hidden md:inline">{sendingVoice ? "Sending…" : "Voice Note"}</span>
+            </button>
+            <input
+              type="text"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder={`Message ${activeMatch.partner.display_name.split(" ")[0]}...`}
+              aria-label={`Message ${activeMatch.partner.display_name}`}
+              className="min-w-0 flex-1 bg-transparent px-2 py-2.5 text-sm text-ivory placeholder-taupe-dim focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={sending || !draft.trim()}
+              aria-label="Send message"
+              className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-coral px-5 text-xs font-bold text-ivory shadow-coral transition hover:bg-coral-soft active:scale-95 disabled:opacity-35 disabled:shadow-none"
+            >
+              <Send className="h-3.5 w-3.5" />
+              Send
+            </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

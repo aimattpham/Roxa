@@ -1,4 +1,4 @@
-"""FastAPI endpoints for YXOR's 3-Node LangGraph Multi-Agent Vibe Engine."""
+"""FastAPI endpoints for Roxa's 3-Node LangGraph Multi-Agent Vibe Engine."""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -370,7 +370,7 @@ async def preview_wingman_voice_opener(
     if verdict.decision == "block":
         raise HTTPException(
             status_code=422,
-            detail=f"Voice opener blocked by YXOR Safety Guard: {verdict.reason}",
+            detail=f"Voice opener blocked by Roxa Safety Guard: {verdict.reason}",
         )
     synth = synthesize_spoken_reply(
         body.text, tts_local_url=request.app.state.settings.tts_local_url

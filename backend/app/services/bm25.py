@@ -1,6 +1,6 @@
 """BM25 + Reciprocal Rank Fusion (RRF) lexical scorer.
 
-Adapted directly from legacy YXOR `app/retrieval/search.py` to combine Qdrant
+Adapted directly from legacy Roxa `app/retrieval/search.py` to combine Qdrant
 dense vector matchmaking with crisp exact-keyword matching for niche interests
 ("KBBQ", "bouldering", "vinyl", "house music", "ceramics").
 """

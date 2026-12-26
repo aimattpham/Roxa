@@ -1,4 +1,4 @@
-"""YXOR v2 — Dating + Social Hybrid FastAPI Application."""
+"""Roxa v2 — Dating + Social Hybrid FastAPI Application."""
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
@@ -88,8 +88,21 @@ def create_app(
                 application.state.default_demo_user_id = viewer_id
                 indexed = await sync_all_profiles_to_qdrant(session, qdrant_svc)
                 await redis_svc.mark_online(viewer_id)
-                await redis_svc.mark_online("usr_maya")
-                await redis_svc.mark_online("usr_elena")
+                for online_uid in (
+                    "usr_maya",
+                    "usr_elena",
+                    "usr_camila",
+                    "usr_bianca",
+                    "usr_mina",
+                    "usr_naomi",
+                    "usr_sofia",
+                    "usr_chloe",
+                    "usr_zara",
+                    "usr_priya",
+                    "usr_ava",
+                    "usr_hana",
+                ):
+                    await redis_svc.mark_online(online_uid)
                 log.info("Seeded demo data & indexed %d profiles into Qdrant", indexed)
         yield
         await redis_svc.close()
@@ -99,7 +112,7 @@ def create_app(
     application = FastAPI(
         title=cfg.app_name,
         version="3.0.0",
-        description="YXOR 3.0 — Voice-First AI Social & Dating App with Dual-Vector Vibe Matching",
+        description="Roxa 3.0 — Voice-First AI Social & Dating App with Dual-Vector Vibe Matching",
         lifespan=lifespan,
     )
     application.state.settings = cfg
@@ -117,6 +130,7 @@ def create_app(
     application.add_middleware(
         CORSMiddleware,
         allow_origins=cfg.cors_origin_list,
+        allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+)(:\d+)?$|^capacitor://localhost$|^ionic://localhost$",
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

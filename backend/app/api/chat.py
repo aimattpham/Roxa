@@ -31,6 +31,7 @@ from app.schemas.api import (
     VoiceCheckinRequest,
     VoicePreviewResponse,
 )
+from app.services.persona_reply import schedule_persona_reply
 from app.services.summarize import summarize_chat_thread
 from app.services.voice_vibe import (
     VoiceInputError,
@@ -192,13 +193,16 @@ async def send_message_rest(
     if msg is None:
         raise HTTPException(
             status_code=422,
-            detail=f"Message blocked by YXOR Safety Guard: {reason}",
+            detail=f"Message blocked by Roxa Safety Guard: {reason}",
         )
     await redis.mark_online(current_user_id)
     out = _to_message_out(msg)
     ws_manager: ConnectionManager = request.app.state.ws_manager
     await ws_manager.broadcast(
         match_id, {"type": "message", "message": out.model_dump(mode="json")}
+    )
+    schedule_persona_reply(
+        request.app.state, match_id, current_user_id, out.content, out.message_kind
     )
     return out
 
@@ -370,13 +374,16 @@ async def send_voice_call_checkin_card(
     if msg is None:
         raise HTTPException(
             status_code=422,
-            detail=f"Check-in card blocked by YXOR Safety Guard: {reason}",
+            detail=f"Check-in card blocked by Roxa Safety Guard: {reason}",
         )
     await redis.mark_online(current_user_id)
     out = _to_message_out(msg)
     ws_manager: ConnectionManager = request.app.state.ws_manager
     await ws_manager.broadcast(
         match_id, {"type": "message", "message": out.model_dump(mode="json")}
+    )
+    schedule_persona_reply(
+        request.app.state, match_id, current_user_id, out.content, "voice_checkin"
     )
     return out
 
@@ -504,6 +511,9 @@ async def websocket_chat_endpoint(
                 await ws_manager.broadcast(
                     match_id,
                     {"type": "message", "message": out.model_dump(mode="json")},
+                )
+                schedule_persona_reply(
+                    app.state, match_id, resolved_uid, out.content, out.message_kind
                 )
     except WebSocketDisconnect:
         pass

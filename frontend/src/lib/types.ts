@@ -41,6 +41,12 @@ export interface Profile {
   vibe_dna?: ExtractedVibeDNA | null;
   is_verified: boolean;
   online: boolean;
+  gallery_urls?: string[];
+  occupation?: string;
+  height?: string;
+  intent?: string;
+  voice_id?: string;
+  voice_intro?: string;
 }
 
 export interface OnboardingSessionOut {

@@ -1,6 +1,6 @@
 """End-to-end request tracing — built-in in-memory span trees + optional Langfuse.
 
-Every request through YXOR (RAG answers, hybrid search, summarization,
+Every request through Roxa (RAG answers, hybrid search, summarization,
 structured classification, and the support-ops agent loop/graph) produces
 one trace made of nested, timed spans:
 
@@ -300,7 +300,7 @@ class _ActiveTrace:
 
 
 _active_trace: contextvars.ContextVar[_ActiveTrace | None] = (
-    contextvars.ContextVar("yxor_active_trace", default=None)
+    contextvars.ContextVar("roxa_active_trace", default=None)
 )
 
 
@@ -464,11 +464,11 @@ def start_span(name: str, input_data: dict[str, Any] | None = None,
     try:
         from opentelemetry import trace as otel_trace
 
-        otel_cm = otel_trace.get_tracer("yxor").start_as_current_span(name)
+        otel_cm = otel_trace.get_tracer("roxa").start_as_current_span(name)
         otel_span = otel_cm.__enter__()
         for k, v in (input_data or {}).items():
             if isinstance(v, (str, int, float, bool)):
-                otel_span.set_attribute(f"yxor.input.{k}", v)
+                otel_span.set_attribute(f"roxa.input.{k}", v)
     except Exception:
         otel_cm = None
         otel_span = None
@@ -478,16 +478,16 @@ def start_span(name: str, input_data: dict[str, Any] | None = None,
         span_rec.status = "error"
         span_rec.error = str(exc)[:300]
         if otel_span is not None:
-            otel_span.set_attribute("yxor.status", "error")
+            otel_span.set_attribute("roxa.status", "error")
             otel_span.record_exception(exc)
         raise
     finally:
         span_rec.duration_ms = round((time.perf_counter() - started) * 1000, 2)
         if otel_span is not None:
-            otel_span.set_attribute("yxor.duration_ms", span_rec.duration_ms)
+            otel_span.set_attribute("roxa.duration_ms", span_rec.duration_ms)
             for k, v in span_rec.output.items():
                 if isinstance(v, (str, int, float, bool)):
-                    otel_span.set_attribute(f"yxor.output.{k}", v)
+                    otel_span.set_attribute(f"roxa.output.{k}", v)
         if otel_cm is not None:
             try:
                 otel_cm.__exit__(None, None, None)

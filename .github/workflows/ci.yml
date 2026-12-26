@@ -1,4 +1,4 @@
-name: YXOR CI
+name: Roxa CI
 
 on:
   push:

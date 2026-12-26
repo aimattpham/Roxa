@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { CalendarHeart, Mic, Sparkles, Wand2, X } from "lucide-react";
-import { yxorApi } from "@/lib/api";
+import { roxaApi } from "@/lib/api";
 import type { ActiveMode, AppMode, PostKind, VibePost } from "@/lib/types";
 
 interface PostComposerModalProps {
@@ -41,7 +41,7 @@ export function PostComposerModal({
     if (source.length < 4) return;
     try {
       setTagging(true);
-      const res = await yxorApi.suggestTags(viewerId, source);
+      const res = await roxaApi.suggestTags(viewerId, source);
       setTagsInput(res.suggestion.tags.join(", "));
       setAutoTagInfo(
         `${res.suggestion.vibe_energy} • routed via ${res.routing.provider} (${res.routing.task_tier})`
@@ -63,7 +63,7 @@ export function PostComposerModal({
         .split(",")
         .map((t) => t.trim())
         .filter(Boolean);
-      const created = await yxorApi.createPost(viewerId, {
+      const created = await roxaApi.createPost(viewerId, {
         mode,
         kind,
         content: content.trim(),
@@ -92,17 +92,23 @@ export function PostComposerModal({
   const isDating = defaultMode === "dating";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md">
-      <div className="glass-elevated relative w-full max-w-lg rounded-3xl p-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-espresso/75 p-4 backdrop-blur-md">
+      <div role="dialog" aria-modal="true" aria-label="New vibe or voice note" className="glass-elevated animate-modal-in relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-[2rem] p-6 sm:p-7">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-bold text-white">
-            Drop a Vibe or Local Plan
-          </h2>
+          <div>
+            <h2 className="font-display text-2xl font-semibold text-ivory">
+              New Vibe / Voice Note
+            </h2>
+            <p className="mt-1 text-xs text-taupe">Pick a kind, write it like you talk, publish. One tap.</p>
+          </div>
           <button
+            type="button"
             onClick={onClose}
-            className="rounded-full p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white"
+            aria-label="Close composer"
+            className="flex shrink-0 items-center gap-1 rounded-full border border-ivory/10 px-3 py-1.5 text-xs font-semibold text-taupe transition hover:bg-ivory/10 hover:text-ivory active:scale-95"
           >
-            <X className="h-4 w-4" />
+            <X className="h-3.5 w-3.5" />
+            Close
           </button>
         </div>
 
@@ -122,10 +128,11 @@ export function PostComposerModal({
                   type="button"
                   key={opt.id}
                   onClick={() => setKind(opt.id)}
-                  className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-semibold transition ${
+                  aria-pressed={kind === opt.id}
+                  className={`flex items-center justify-center gap-1.5 rounded-full border py-2.5 text-xs font-bold transition active:scale-95 ${
                     kind === opt.id
-                      ? "border-rose-500/50 bg-rose-500/15 text-white"
-                      : "border-white/10 bg-white/[0.03] text-zinc-400 hover:text-zinc-200"
+                      ? "border-coral bg-coral text-ivory shadow-coral"
+                      : "border-ivory/10 bg-ivory/[0.03] text-taupe hover:border-champagne/40 hover:text-ivory"
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" />
@@ -136,8 +143,8 @@ export function PostComposerModal({
           </div>
 
           {/* Visibility Mode */}
-          <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-black/30 px-3.5 py-2 text-xs">
-            <span className="text-zinc-400">Show in feed:</span>
+          <div className="flex items-center justify-between rounded-2xl border border-ivory/10 bg-espresso/30 px-3.5 py-2 text-xs">
+            <span className="text-taupe">Show in feed:</span>
             <div className="flex gap-1.5">
               {(["both", "dating", "social"] as AppMode[]).map((m) => (
                 <button
@@ -146,8 +153,8 @@ export function PostComposerModal({
                   onClick={() => setMode(m)}
                   className={`rounded-lg px-2.5 py-1 font-medium capitalize transition ${
                     mode === m
-                      ? "bg-white/15 text-white"
-                      : "text-zinc-400 hover:text-zinc-200"
+                      ? "bg-ivory/15 text-ivory"
+                      : "text-taupe hover:text-ivory-dim"
                   }`}
                 >
                   {m === "both" ? "Social + Dating" : m}
@@ -157,14 +164,14 @@ export function PostComposerModal({
           </div>
 
           {kind === "hangout" && (
-            <div className="space-y-2.5 rounded-2xl border border-white/10 bg-white/[0.02] p-3.5">
+            <div className="space-y-2.5 rounded-2xl border border-ivory/10 bg-ivory/[0.02] p-3.5">
               <input
                 type="text"
                 required
                 placeholder="Plan title (e.g. Ice Skating Sunday, Late-Night KBBQ)"
                 value={hangoutTitle}
                 onChange={(e) => setHangoutTitle(e.target.value)}
-                className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:border-rose-400 focus:outline-none"
+                className="w-full rounded-xl border border-ivory/10 bg-espresso/40 px-3 py-2 text-sm text-ivory placeholder-taupe-dim focus:border-coral-soft focus:outline-none"
               />
               <div className="grid grid-cols-2 gap-2">
                 <input
@@ -172,17 +179,17 @@ export function PostComposerModal({
                   placeholder="Spot / Neighborhood"
                   value={locationName}
                   onChange={(e) => setLocationName(e.target.value)}
-                  className="rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-rose-400 focus:outline-none"
+                  className="rounded-xl border border-ivory/10 bg-espresso/40 px-3 py-2 text-xs text-ivory placeholder-taupe-dim focus:border-coral-soft focus:outline-none"
                 />
                 <input
                   type="text"
                   placeholder="When (e.g. Tonight • 9 PM)"
                   value={hangoutTime}
                   onChange={(e) => setHangoutTime(e.target.value)}
-                  className="rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-rose-400 focus:outline-none"
+                  className="rounded-xl border border-ivory/10 bg-espresso/40 px-3 py-2 text-xs text-ivory placeholder-taupe-dim focus:border-coral-soft focus:outline-none"
                 />
               </div>
-              <div className="flex items-center justify-between text-xs text-zinc-400">
+              <div className="flex items-center justify-between text-xs text-taupe">
                 <span>Max crew spots</span>
                 <input
                   type="number"
@@ -190,7 +197,7 @@ export function PostComposerModal({
                   max={30}
                   value={maxSpots}
                   onChange={(e) => setMaxSpots(Number(e.target.value))}
-                  className="w-20 rounded-lg border border-white/10 bg-black/40 px-2.5 py-1 text-right text-white"
+                  className="w-20 rounded-lg border border-ivory/10 bg-espresso/40 px-2.5 py-1 text-right text-ivory"
                 />
               </div>
             </div>
@@ -202,7 +209,7 @@ export function PostComposerModal({
               placeholder="Spoken voice prompt script (auto-synthesizes 16 kHz WAV preview)"
               value={voiceTranscript}
               onChange={(e) => setVoiceTranscript(e.target.value)}
-              className="w-full rounded-xl border border-fuchsia-500/30 bg-fuchsia-500/5 px-3.5 py-2.5 text-xs text-white placeholder-zinc-400 focus:border-fuchsia-400 focus:outline-none"
+              className="w-full rounded-xl border border-coral-deep/30 bg-coral-deep/5 px-3.5 py-2.5 text-xs text-ivory placeholder-taupe focus:border-champagne focus:outline-none"
             />
           )}
 
@@ -212,7 +219,7 @@ export function PostComposerModal({
             placeholder="What's the vibe? Be specific — real music, food, or plans beat generic bios..."
             value={content}
             onChange={(e) => setContent(e.target.value)}
-            className="w-full rounded-2xl border border-white/10 bg-black/40 p-3.5 text-sm text-white placeholder-zinc-500 focus:border-rose-400 focus:outline-none"
+            className="w-full rounded-2xl border border-ivory/10 bg-espresso/40 p-3.5 text-sm text-ivory placeholder-taupe-dim focus:border-coral-soft focus:outline-none"
           />
 
           {/* AI Auto-Tagger (Hybrid Local Ollama -> Cloud Router) */}
@@ -223,35 +230,31 @@ export function PostComposerModal({
                 value={tagsInput}
                 onChange={(e) => setTagsInput(e.target.value)}
                 placeholder="Vibe tags (comma separated)"
-                className="flex-1 rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs text-zinc-200 focus:outline-none"
+                className="flex-1 rounded-xl border border-ivory/10 bg-espresso/40 px-3 py-2 text-xs text-ivory-dim focus:outline-none"
               />
               <button
                 type="button"
                 onClick={handleAutoTag}
                 disabled={tagging || content.trim().length < 4}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-violet-400/30 bg-violet-500/15 px-3 py-2 text-xs font-semibold text-violet-200 transition hover:bg-violet-500/25 disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-champagne/30 bg-champagne-deep/15 px-3 py-2 text-xs font-semibold text-champagne-soft transition hover:bg-champagne-deep/25 disabled:opacity-40"
               >
                 <Wand2 className="h-3.5 w-3.5" />
                 {tagging ? "Tagging..." : "AI Auto-Tag"}
               </button>
             </div>
             {autoTagInfo && (
-              <p className="text-[11px] text-violet-300">✨ {autoTagInfo}</p>
+              <p className="text-[11px] text-champagne-soft">✨ {autoTagInfo}</p>
             )}
           </div>
 
-          {error && <p className="text-xs text-rose-400">{error}</p>}
+          {error && <p role="alert" className="rounded-2xl border border-coral/35 bg-coral/10 px-3.5 py-2.5 text-xs font-medium text-coral-pale">{error}</p>}
 
           <button
             type="submit"
             disabled={submitting}
-            className={`w-full rounded-2xl py-3 text-sm font-semibold text-white shadow-lg transition ${
-              isDating
-                ? "bg-gradient-to-r from-rose-500 to-fuchsia-600 shadow-rose-500/25"
-                : "bg-gradient-to-r from-cyan-500 to-violet-600 shadow-cyan-500/25"
-            }`}
+            className="w-full rounded-full bg-coral py-3.5 text-sm font-bold text-ivory shadow-coral transition hover:bg-coral-soft active:scale-[0.98] disabled:opacity-50"
           >
-            {submitting ? "Publishing..." : "Publish to YXOR Feed"}
+            {submitting ? "Publishing…" : "Publish to Vibe Feed"}
           </button>
         </form>
       </div>

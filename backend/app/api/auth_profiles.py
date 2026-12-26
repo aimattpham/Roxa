@@ -27,8 +27,11 @@ from app.schemas.api import (
     ProfileOut,
     ProfileUpdateRequest,
     RegisterRequest,
+    VoicePreviewResponse,
 )
 from app.services.qdrant_service import QdrantVibeService
+from app.services.seed import PERSONA_RICH_META
+from app.services.voice_vibe import synthesize_spoken_reply
 
 router = APIRouter(tags=["auth & profiles"])
 
@@ -187,3 +190,28 @@ async def get_profile(
     user, profile = await fetch_profile_bundle(session, user_id)
     online = await redis.is_online(user_id)
     return to_profile_out(user, profile, online=online)
+
+
+@router.get(
+    "/api/v1/profiles/{user_id}/voice-intro",
+    response_model=VoicePreviewResponse,
+)
+async def get_profile_voice_intro(
+    user_id: str,
+    request: Request,
+    session: AsyncSession = Depends(get_db),
+) -> VoicePreviewResponse:
+    _user, profile = await fetch_profile_bundle(session, user_id)
+    rich = PERSONA_RICH_META.get(user_id, {})
+    script = str(rich.get("voice_intro") or profile.bio or f"Hey, I'm {profile.display_name}.")
+    synth = synthesize_spoken_reply(
+        script, tts_local_url=request.app.state.settings.tts_local_url
+    )
+    return VoicePreviewResponse(
+        post_id=f"intro_{user_id}",
+        transcript=script,
+        audio_wav_base64=synth["audio_wav_base64"],
+        sample_rate_hz=synth["sample_rate_hz"],
+        duration_ms=synth["duration_ms"],
+        waveform=synth["waveform"],
+    )

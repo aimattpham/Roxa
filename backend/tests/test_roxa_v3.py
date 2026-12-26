@@ -1,4 +1,4 @@
-"""YXOR 3.0 unit & integration tests:
+"""Roxa 3.0 unit & integration tests:
 1. `mlx_provider.py` (task latency tuning `enable_thinking=False` vs `reasoning_effort="medium"`,
    Qwen4 template normalization retry, `<think>` stripping, SSE token streaming, fallback cascade).
 2. `sanitizer.py` (ChatML / tool-tag / control-char stripping while preserving `<3` & normal prose).
@@ -42,9 +42,9 @@ def _reset_health():
 
 @pytest.fixture()
 def v3_client(tmp_path):
-    os.environ["YXOR_AUDIT_LOG"] = str(tmp_path / "v3_safety_audit.jsonl")
+    os.environ["ROXA_AUDIT_LOG"] = str(tmp_path / "v3_safety_audit.jsonl")
     settings = Settings(
-        database_url=f"sqlite+aiosqlite:///{tmp_path / 'yxor_v3.db'}",
+        database_url=f"sqlite+aiosqlite:///{tmp_path / 'roxa_v3.db'}",
         redis_url="memory://",
         qdrant_url=":memory:",
         use_fake_embeddings=True,
@@ -57,7 +57,7 @@ def v3_client(tmp_path):
     )
     with TestClient(create_app(settings, seed_demo=True)) as tc:
         yield tc
-    os.environ.pop("YXOR_AUDIT_LOG", None)
+    os.environ.pop("ROXA_AUDIT_LOG", None)
 
 
 # --- 1. Prompt Sanitizer Tests ---

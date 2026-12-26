@@ -1,10 +1,10 @@
-# YXOR 3.0 — Voice-First AI Social & Dating App
+# Roxa 3.0 — Voice-First AI Social & Dating App
 
-YXOR 3.0 replaces addictive swipe decks and infinite feeds with **real-time 16 kHz WAV spoken conversation**, **Dual-Vector Qdrant vibe matching**, **anti-ghosting pacing & voice check-ins**, and **verifiable application-layer safety** running locally on Apple Silicon MLX (`nokeepai/Qwen4-35B-A3B-Unbound-MLX-8bit`).
+Roxa 3.0 replaces addictive swipe decks and infinite feeds with **real-time 16 kHz WAV spoken conversation**, **Dual-Vector Qdrant vibe matching**, **anti-ghosting pacing & voice check-ins**, and **verifiable application-layer safety** running locally on Apple Silicon MLX (`nokeepai/Qwen4-35B-A3B-Unbound-MLX-8bit`).
 
 ---
 
-## Core Architecture & YXOR 3.0 Highlights
+## Core Architecture & Roxa 3.0 Highlights
 
 1. **Local Apple Silicon MLX Primary Engine (`backend/app/providers/mlx_provider.py`)**
    - Targets an OpenAI-compatible MLX server (`MLX_BASE_URL=http://localhost:8080/v1`, `oMLX` or `mlx_lm.server`) running **`nokeepai/Qwen4-35B-A3B-Unbound-MLX-8bit`** (~60.79 GB measured peak unified memory on 128 GB Apple Silicon, 35B MoE / 3B active parameters, 1M context, 1207 MTP draft head), leaving ~67 GB RAM for local STT/TTS, Hugging Face embeddings, Cross-Encoder reranker, Qdrant, PostgreSQL 17, Redis 7, and Docker.
@@ -20,7 +20,7 @@ YXOR 3.0 replaces addictive swipe decks and infinite feeds with **real-time 16 k
    - **Local-First Privacy**: Raw 16 kHz audio bytes are validated in-memory and discarded immediately unless explicit `store_audio_consent=True` is granted; verbatim excerpts require `store_excerpts_consent=True`.
 
 3. **Dual-Vector Qdrant Matching & Curated Daily Slate (`GET /api/v1/discover/slate`)**
-   - Indexes **both** `"Who I Am"` (`entity_type="profile"`) and `"Who I Vibe With"` (`entity_type="desired_vibe"`) 384-dim vectors (`sentence-transformers/all-MiniLM-L6-v2`) into Qdrant (`yxor_vibes`).
+   - Indexes **both** `"Who I Am"` (`entity_type="profile"`) and `"Who I Vibe With"` (`entity_type="desired_vibe"`) 384-dim vectors (`sentence-transformers/all-MiniLM-L6-v2`) into Qdrant (`roxa_vibes`).
    - Replaces swipe decks with a finite, high-signal Daily Slate ranked by **bidirectional harmonic cosine similarity** (`my_desired <-> their_actual` AND `their_desired <-> my_actual`), **BM25 + Reciprocal Rank Fusion (RRF)** on values/tags, and **`cross-encoder/ms-marco-MiniLM-L-6-v2` reranking**, surfacing explainable voice-grounded match reasons instead of opaque Elo scores.
 
 4. **Live Social Wingman & Anti-Ghosting UX**
@@ -54,7 +54,7 @@ docker compose up --build
 ```bash
 # Terminal 1 — FastAPI Backend (auto-seeds 7 SF personas + Dual-Vector embedded Qdrant)
 cd backend
-DATABASE_URL=sqlite+aiosqlite:///./yxor_local.db USE_FAKE_EMBEDDINGS=true ../.venv/bin/python -m uvicorn app.main:app --port 8000
+DATABASE_URL=sqlite+aiosqlite:///./roxa_local.db USE_FAKE_EMBEDDINGS=true ../.venv/bin/python -m uvicorn app.main:app --port 8000
 
 # Terminal 2 — Next.js 15 Frontend
 cd frontend

@@ -1,0 +1,25 @@
+{
+  "name": "Roxa — Voice-First AI Dating & Social",
+  "short_name": "Roxa",
+  "description": "Luxury voice-first AI social & dating app with Dual-Vector Vibe Matching, live voice intros, and instant chemistry.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#06060A",
+  "theme_color": "#06060A",
+  "categories": ["social", "lifestyle"],
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

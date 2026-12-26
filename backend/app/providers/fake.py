@@ -1,7 +1,7 @@
 """Deterministic offline FakeProvider for unit tests, CI, and zero-key demos.
 
 Supports both:
-1. Schema-aware structured JSON synthesis for YXOR's Multi-Agent schemas
+1. Schema-aware structured JSON synthesis for Roxa's Multi-Agent schemas
    (`CompatibilityReport`, `IcebreakerPack`, `ModerationVerdict`,
    `VibeTagSuggestion`) grounded in the actual prompt context (names, tags,
    posts, vector score, and toxic/scam patterns).
@@ -38,7 +38,7 @@ def _parse_csv_tags(raw: str) -> list[str]:
 
 class FakeProvider(LLMProvider):
     name = "fake"
-    model = "yxor-deterministic-v2"
+    model = "roxa-deterministic-v2"
 
     def __init__(self, canned: str | None = None) -> None:
         self.canned = canned

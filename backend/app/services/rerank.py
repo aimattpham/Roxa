@@ -1,6 +1,6 @@
 """Cross-encoder reranking (configurable via RERANK_ENABLED and RERANK_MODEL in .env).
 
-Adapted from legacy YXOR `app/retrieval/rerank.py` with a deterministic offline
+Adapted from legacy Roxa `app/retrieval/rerank.py` with a deterministic offline
 `FakeCrossEncoderReranker` for fast unit tests / CI so importing or testing the
 backend never downloads model weights unexpectedly.
 """

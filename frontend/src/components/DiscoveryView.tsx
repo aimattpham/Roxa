@@ -1,292 +1,661 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
-  ArrowLeftRight,
   BadgeCheck,
-  Compass,
+  Briefcase,
+  ChevronLeft,
+  ChevronRight,
+  Flame,
+  Heart,
+  LayoutGrid,
   MapPin,
   MessageCircleHeart,
   Mic,
-  Search,
+  Pause,
+  Play,
+  Ruler,
   Sparkles,
+  SquareStack,
   Volume2,
+  X,
 } from "lucide-react";
-import type { ActiveMode, DiscoverCandidate, Profile } from "@/lib/types";
-import { Avatar } from "./Avatar";
+import { roxaApi } from "@/lib/api";
+import type { ActiveMode, DiscoverCandidate } from "@/lib/types";
 
 interface DiscoveryViewProps {
   candidates: DiscoverCandidate[];
+  viewerId: string;
   activeMode: ActiveMode;
-  loading: boolean;
-  antiScrollPolicy?: string;
-  onSearchQuery: (q: string) => void;
-  onOpenCompatibility: (targetUserId: string, profile?: Profile) => void;
-  onSparkAndChat: (targetUserId: string) => void;
+  antiScrollPolicy?: string | null;
+  onSparkAndChat: (targetUserId: string) => Promise<void>;
+  onOpenCompatibility: (targetUserId: string) => void;
   onOpenVoiceOnboarding?: () => void;
 }
 
-const SAMPLE_VIBE_QUERIES = [
-  "Vinyl house & late-night KBBQ",
-  "35mm cinema & natural wine",
-  "Dogpatch bouldering & birria tacos",
-  "Roller skating & dim sum",
-  "Open decks & analog synths",
+type FilterKey = "all" | "online" | "Real chemistry" | "Spontaneous dates" | "Slow-burn romance" | "Something serious";
+
+const FILTER_PILLS: { id: FilterKey; label: string }[] = [
+  { id: "all", label: "All Vibes" },
+  { id: "online", label: "Online Now" },
+  { id: "Real chemistry", label: "Real Chemistry" },
+  { id: "Spontaneous dates", label: "Spontaneous" },
+  { id: "Slow-burn romance", label: "Slow-Burn" },
+  { id: "Something serious", label: "Serious" },
 ];
+
+function CandidateCard({
+  item,
+  viewerId,
+  activeMode,
+  spotlight = false,
+  onSparkAndChat,
+  onPass,
+  onOpenCompatibility,
+}: {
+  item: DiscoverCandidate;
+  viewerId: string;
+  activeMode: ActiveMode;
+  spotlight?: boolean;
+  onSparkAndChat: (targetUserId: string) => Promise<void>;
+  onPass: (targetUserId: string) => void;
+  onOpenCompatibility: (targetUserId: string) => void;
+}) {
+  const { profile } = item;
+  const photos = useMemo(() => {
+    const raw =
+      profile.gallery_urls && profile.gallery_urls.length > 0
+        ? profile.gallery_urls
+        : [profile.avatar_url];
+    return Array.from(new Set(raw.filter(Boolean)));
+  }, [profile.gallery_urls, profile.avatar_url]);
+
+  const [photoIdx, setPhotoIdx] = useState(0);
+  const [playingIntro, setPlayingIntro] = useState(false);
+  const [loadingIntro, setLoadingIntro] = useState(false);
+  const [sparking, setSparking] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const isDating = activeMode === "dating";
+  const currentPhoto = photos[photoIdx % photos.length] || profile.avatar_url;
+
+  function prevPhoto(e: React.MouseEvent) {
+    e.stopPropagation();
+    setPhotoIdx((i) => (i - 1 + photos.length) % photos.length);
+  }
+
+  function nextPhoto(e: React.MouseEvent) {
+    e.stopPropagation();
+    setPhotoIdx((i) => (i + 1) % photos.length);
+  }
+
+  async function toggleVoiceIntro(e: React.MouseEvent) {
+    e.stopPropagation();
+    if (playingIntro && audioRef.current) {
+      audioRef.current.pause();
+      setPlayingIntro(false);
+      return;
+    }
+    try {
+      setLoadingIntro(true);
+      const preview = await roxaApi.getProfileVoiceIntro(
+        viewerId,
+        profile.user_id
+      );
+      const audio = new Audio(
+        `data:audio/wav;base64,${preview.audio_wav_base64}`
+      );
+      audioRef.current = audio;
+      audio.onended = () => setPlayingIntro(false);
+      await audio.play();
+      setPlayingIntro(true);
+    } catch {
+      setPlayingIntro(false);
+    } finally {
+      setLoadingIntro(false);
+    }
+  }
+
+  async function handleSpark() {
+    setSparking(true);
+    try { await onSparkAndChat(profile.user_id); } finally { setSparking(false); }
+  }
+
+  const myToTheir = Math.round((item.my_desired_to_their_actual || 0.82) * 100);
+  const theirToMy = Math.round((item.their_desired_to_my_actual || 0.8) * 100);
+
+  return (
+    <article
+      className={`luxury-card group relative flex flex-col overflow-hidden rounded-[2rem] transition-all duration-300 ${
+        spotlight ? "mx-auto w-full max-w-xl" : ""
+      }`}
+    >
+      {/* Full-Bleed Editorial Photo Carousel */}
+      <div
+        className={`relative w-full overflow-hidden bg-espresso select-none ${
+          spotlight ? "aspect-[4/5] sm:aspect-[5/6]" : "aspect-[4/5]"
+        }`}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={currentPhoto}
+          alt={`${profile.display_name} photo ${photoIdx + 1}`}
+          className="h-full w-full object-cover object-center transition duration-500 group-hover:scale-[1.02]"
+        />
+
+        {/* Top Story Progress Bars */}
+        {photos.length > 1 && (
+          <div className="absolute inset-x-4 top-3 z-20 flex gap-1.5">
+            {photos.map((_, idx) => (
+              <button
+                key={idx}
+                type="button"
+                aria-label={`View photo ${idx + 1}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setPhotoIdx(idx);
+                }}
+                className={`h-1 flex-1 rounded-full transition-all ${
+                  idx === photoIdx
+                    ? "bg-ivory shadow-[0_0_8px_rgba(246,240,230,0.8)]"
+                    : "bg-ivory/30 hover:bg-ivory/55"
+                }`}
+              />
+            ))}
+          </div>
+        )}
+
+        {/* Tap Zones for Instant Photo Flipping (Mobile + Desktop) */}
+        {photos.length > 1 && (
+          <>
+            <button
+              type="button"
+              onClick={prevPhoto}
+              aria-label="Previous photo"
+              className="absolute inset-y-0 left-0 z-10 w-1/3 cursor-pointer focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={nextPhoto}
+              aria-label="Next photo"
+              className="absolute inset-y-0 right-0 z-10 w-1/3 cursor-pointer focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={prevPhoto}
+              className="absolute left-3 top-1/2 z-20 hidden -translate-y-1/2 rounded-full bg-espresso/45 p-1.5 text-ivory/90 backdrop-blur-md transition hover:bg-espresso/75 sm:flex opacity-0 group-hover:opacity-100"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={nextPhoto}
+              className="absolute right-3 top-1/2 z-20 hidden -translate-y-1/2 rounded-full bg-espresso/45 p-1.5 text-ivory/90 backdrop-blur-md transition hover:bg-espresso/75 sm:flex opacity-0 group-hover:opacity-100"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </>
+        )}
+
+        {/* Top Badges: Online + Match Score */}
+        <div className="pointer-events-none absolute inset-x-4 top-7 z-20 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            {profile.online && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-sage/35 bg-espresso/55 px-2.5 py-1 text-[11px] font-semibold text-sage-soft backdrop-blur-md">
+                <span className="h-2 w-2 rounded-full bg-sage animate-pulse" />
+                Active Now
+              </span>
+            )}
+            {profile.intent && (
+              <span className="hidden sm:inline-flex items-center rounded-full border border-ivory/15 bg-espresso/50 px-2.5 py-1 text-[11px] font-medium text-ivory backdrop-blur-md">
+                {profile.intent}
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenCompatibility(profile.user_id);
+            }}
+            aria-label={`Inspect compatibility, ${item.vibe_score} percent vibe match`}
+            className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-champagne/40 bg-espresso/60 py-1 pl-1 pr-3 text-xs font-bold text-ivory shadow-warm backdrop-blur-md transition hover:border-champagne/70 hover:bg-espresso/80 active:scale-95"
+          >
+            <span className="relative flex h-9 w-9 items-center justify-center">
+              <svg viewBox="0 0 36 36" className="h-9 w-9 -rotate-90" aria-hidden="true">
+                <circle cx="18" cy="18" r="15.5" fill="none" stroke="rgba(246,240,230,0.16)" strokeWidth="3" />
+                <circle
+                  cx="18" cy="18" r="15.5" fill="none" stroke="#EB5E47" strokeWidth="3" strokeLinecap="round"
+                  strokeDasharray={`${(Math.min(100, Math.max(0, item.vibe_score)) / 100) * 97.4} 97.4`}
+                />
+              </svg>
+              <span className="absolute text-[10px] font-extrabold">{item.vibe_score}</span>
+            </span>
+            % Vibe Match
+          </button>
+        </div>
+
+        {/* Bottom Editorial Gradient + Identity + Playable Voice Intro */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-[#120F0D] via-[#120F0D]/75 to-transparent" />
+
+        <div className="absolute inset-x-0 bottom-0 z-20 p-5">
+          <div className="flex items-end justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <h3 className="truncate font-display text-[28px] font-semibold leading-tight text-ivory drop-shadow">
+                  {profile.display_name}, {profile.age}
+                </h3>
+                {profile.is_verified && (
+                  <BadgeCheck className="h-5 w-5 shrink-0 text-champagne drop-shadow" />
+                )}
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ivory-dim/90">
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="h-3.5 w-3.5 text-coral-soft" />
+                  {profile.neighborhood}
+                </span>
+                {profile.occupation && (
+                  <span className="inline-flex items-center gap-1">
+                    <Briefcase className="h-3 w-3 text-taupe-soft" />
+                    {profile.occupation}
+                  </span>
+                )}
+                {profile.height && (
+                  <span className="inline-flex items-center gap-1 text-taupe-soft">
+                    <Ruler className="h-3 w-3" />
+                    {profile.height}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Playable Voice Intro Pill */}
+            <button
+              type="button"
+              onClick={toggleVoiceIntro}
+              disabled={loadingIntro}
+              aria-label={playingIntro ? "Pause voice intro" : "Play voice intro"}
+              className={`pointer-events-auto flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-bold backdrop-blur-xl transition active:scale-95 ${
+                playingIntro
+                  ? "border-coral-soft/60 bg-coral/35 text-ivory shadow-lg shadow-coral/30"
+                  : "border-ivory/20 bg-ivory/[0.12] text-ivory hover:bg-ivory/20"
+              }`}
+            >
+              {playingIntro ? (
+                <Pause className="h-3.5 w-3.5 fill-current" />
+              ) : (
+                <Play className="h-3.5 w-3.5 fill-current" />
+              )}
+              <span className="flex h-4 items-center gap-[3px]" aria-hidden="true">
+                {[0.45, 0.8, 0.55, 1, 0.65, 0.9, 0.5].map((h, i) => (
+                  <span
+                    key={i}
+                    style={{ height: `${h * 100}%`, animationDelay: `${i * 0.09}s` }}
+                    className={`w-[3px] rounded-full ${playingIntro ? "animate-eq bg-coral-pale" : "bg-champagne-soft/80"}`}
+                  />
+                ))}
+              </span>
+              <span>{loadingIntro ? "Loading…" : playingIntro ? "Playing" : "Voice Intro"}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Editorial Body Below Photo */}
+      <div className="flex flex-1 flex-col justify-between space-y-4 p-5">
+        <div className="space-y-3.5">
+          {/* Voice Intro Transcript Quote */}
+          {profile.voice_intro && (
+            <button
+              type="button"
+              onClick={toggleVoiceIntro}
+              className="w-full rounded-2xl border border-coral-deep/20 bg-gradient-to-r from-coral-deep/[0.09] via-coral/[0.06] to-transparent px-3.5 py-2.5 text-left transition hover:border-champagne/35"
+            >
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-champagne-soft">
+                <Volume2 className="h-3 w-3" />
+                Voice Intro
+              </div>
+              <p className="mt-1 text-xs italic leading-relaxed text-ivory-dim">
+                &ldquo;{profile.voice_intro}&rdquo;
+              </p>
+            </button>
+          )}
+
+          {/* Bio */}
+          <p className="text-[13.5px] leading-relaxed text-taupe-soft">
+            {profile.bio}
+          </p>
+
+          {/* Featured Vibe Prompt */}
+          {profile.vibe_prompts?.[0] && (
+            <div className="rounded-2xl border border-ivory/[0.07] bg-ivory/[0.025] p-3.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-coral-pale/90">
+                {profile.vibe_prompts[0].question}
+              </div>
+              <p className="mt-1 text-xs font-medium leading-relaxed text-ivory">
+                {profile.vibe_prompts[0].answer}
+              </p>
+            </div>
+          )}
+
+          {/* Dual-Vector Mutual Chemistry Meter */}
+          <div className="rounded-2xl border border-ivory/[0.06] bg-espresso/30 p-3">
+            <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-taupe">
+              <span>Dual-Vector Chemistry</span>
+              <span className="text-ivory-dim">
+                You → Her {myToTheir}% • Her → You {theirToMy}%
+              </span>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <div className="h-1.5 overflow-hidden rounded-full bg-ivory/10">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-coral to-champagne"
+                  style={{ width: `${Math.min(100, Math.max(40, myToTheir))}%` }}
+                />
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-ivory/10">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-champagne to-champagne"
+                  style={{ width: `${Math.min(100, Math.max(40, theirToMy))}%` }}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Vibe Tags */}
+          <div className="flex flex-wrap gap-1.5">
+            {profile.vibe_tags.slice(0, 5).map((tag) => {
+              const shared = item.shared_tags
+                .map((s) => s.toLowerCase())
+                .includes(tag.toLowerCase());
+              return (
+                <span
+                  key={tag}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                    shared
+                      ? "border border-coral-soft/40 bg-coral/15 text-coral-pale"
+                      : "border border-ivory/[0.08] bg-ivory/[0.03] text-taupe-soft"
+                  }`}
+                >
+                  {shared ? "✦ " : "#"}
+                  {tag}
+                </span>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Bottom action bar: every action labeled, one coral primary */}
+        <div className="grid grid-cols-2 items-stretch gap-2 pt-2">
+          <button
+            type="button"
+            onClick={() => onPass(profile.user_id)}
+            aria-label={`Pass on ${profile.display_name}`}
+            className="flex h-12 items-center justify-center gap-1.5 rounded-full border border-ivory/[0.12] bg-ivory/[0.04] px-4 text-xs font-semibold text-taupe transition hover:border-ivory/25 hover:bg-ivory/10 hover:text-ivory active:scale-95"
+          >
+            <X className="h-4 w-4" />
+            Pass
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenCompatibility(profile.user_id)}
+            aria-label={`Inspect compatibility with ${profile.display_name}`}
+            className="flex min-h-12 items-center justify-center gap-1.5 rounded-full border border-champagne/30 bg-champagne/[0.06] px-4 text-xs font-semibold text-champagne-soft transition hover:border-champagne/55 hover:bg-champagne/[0.12] active:scale-95 sm:flex"
+          >
+            <Sparkles className="h-4 w-4" />
+            Compatibility
+          </button>
+          <button
+            type="button"
+            onClick={toggleVoiceIntro}
+            disabled={loadingIntro}
+            aria-label={playingIntro ? `Pause ${profile.display_name} voice intro` : `Hear ${profile.display_name} voice intro before replying`}
+            className="flex h-12 items-center justify-center gap-1.5 rounded-full border border-ivory/[0.12] bg-ivory/[0.04] px-3 text-xs font-semibold text-ivory-dim transition hover:border-coral/45 hover:bg-coral/[0.1] hover:text-ivory active:scale-95 disabled:opacity-50"
+          >
+            <Mic className="h-4 w-4 text-coral-soft" />
+            {playingIntro ? "Pause Voice" : "Hear Voice"}
+          </button>
+          <button
+            type="button"
+            onClick={handleSpark}
+            disabled={sparking}
+            aria-label={`Match and start chat with ${profile.display_name}`}
+            className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-coral px-2 text-sm font-bold text-ivory shadow-coral transition hover:bg-coral-soft active:scale-[0.97] disabled:opacity-60"
+          >
+            {sparking ? (
+              <>
+                <Heart className="h-4 w-4 animate-ping fill-current" />
+                Matching…
+              </>
+            ) : (
+              <>
+                <MessageCircleHeart className="h-4 w-4" />
+                Match &amp; Chat
+              </>
+            )}
+          </button>
+        </div>
+        <p className="text-center text-[11px] text-taupe-dim sm:hidden">
+          Tap the % Vibe Match ring to inspect compatibility.
+        </p>
+      </div>
+    </article>
+  );
+}
 
 export function DiscoveryView({
   candidates,
+  viewerId,
   activeMode,
-  loading,
-  antiScrollPolicy,
-  onSearchQuery,
-  onOpenCompatibility,
   onSparkAndChat,
+  onOpenCompatibility,
   onOpenVoiceOnboarding,
 }: DiscoveryViewProps) {
-  const [query, setQuery] = useState("");
+  const [viewLayout, setViewLayout] = useState<"deck" | "grid">("grid");
+  const [filter, setFilter] = useState<FilterKey>("all");
+  const [passedIds, setPassedIds] = useState<Set<string>>(new Set());
+  const [deckIndex, setDeckIndex] = useState(0);
+
   const isDating = activeMode === "dating";
 
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    onSearchQuery(query);
+  const filtered = useMemo(() => {
+    return candidates.filter((c) => {
+      if (passedIds.has(c.profile.user_id)) return false;
+      if (filter === "all") return true;
+      if (filter === "online") return c.profile.online;
+      return (c.profile.intent || "").toLowerCase() === filter.toLowerCase();
+    });
+  }, [candidates, passedIds, filter]);
+
+  function handlePass(targetUserId: string) {
+    setPassedIds((prev) => new Set(prev).add(targetUserId));
+    void roxaApi.sparkUser(viewerId, targetUserId, activeMode, "pass").catch(() => {});
   }
 
+  const activeDeckCard =
+    filtered.length > 0 ? filtered[deckIndex % filtered.length] : null;
+
   return (
-    <div className="space-y-6">
-      {/* Dual-Vector Curated Daily Slate Hero */}
-      <div className="rounded-3xl border border-white/10 bg-[#101018]/90 p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="space-y-5">
+      {/* Luxury Header Banner */}
+      <div
+        className={`relative overflow-hidden rounded-[2rem] border p-5 sm:p-6 ${
+          isDating
+            ? "border-coral/25 bg-gradient-to-br from-coral/15 via-coral-deep/10 to-[#151210]"
+            : "border-champagne/25 bg-gradient-to-br from-champagne-deep/15 via-coral-deep/10 to-[#151210]"
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-violet-400">
-              <Compass className="h-3.5 w-3.5" />
-              Dual-Vector Qdrant Cosine • BM25 RRF • Cross-Encoder Reranked
+            <div className="inline-flex items-center gap-2 rounded-full border border-ivory/10 bg-espresso/30 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-coral-pale">
+              <Flame className="h-3.5 w-3.5 text-coral-soft" />
+              {filtered.length} Curated{" "}
+              {isDating ? "High-Chemistry Women" : "Local Vibes"} • Live Voice Intros
             </div>
-            <h1 className="mt-1 text-xl font-bold text-white sm:text-2xl">
-              {isDating
-                ? "Today's High-Signal Dating Slate"
-                : "Today's High-Signal Friends & Crew Slate"}
-            </h1>
-            <p className="mt-1 text-xs text-zinc-400">
-              {antiScrollPolicy ||
-                "Ranked bidirectionally (Your Desired ↔ Their Vibe & Their Desired ↔ Your Vibe). Zero swipe decks, zero infinite scroll."}
+            <h2 className="mt-2.5 text-2xl font-extrabold tracking-tight text-ivory sm:text-3xl">
+              {isDating ? "Tonight's Chemistry Slate" : "Discover Your Crew"}
+            </h2>
+            <p className="mt-1 max-w-xl text-xs leading-relaxed text-taupe-soft sm:text-sm">
+              Tap any photo to flip galleries, hit{" "}
+              <span className="font-semibold text-ivory">Voice</span> to hear her intro,
+              or hit <span className="font-semibold text-ivory">Match &amp; Chat</span> to
+              jump straight into a live conversation.
             </p>
           </div>
 
-          {onOpenVoiceOnboarding && (
-            <button
-              type="button"
-              onClick={onOpenVoiceOnboarding}
-              className="inline-flex items-center gap-2 rounded-2xl border border-emerald-400/35 bg-emerald-500/15 px-4 py-2 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/25"
-            >
-              <Mic className="h-3.5 w-3.5 text-emerald-300" />
-              Recalibrate via Voice Interview
-            </button>
-          )}
+          {/* Layout Mode Switcher + Voice DNA */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-2xl border border-ivory/10 bg-espresso/40 p-1">
+              <button
+                type="button"
+                onClick={() => setViewLayout("grid")}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                  viewLayout === "grid"
+                    ? "bg-ivory text-espresso shadow"
+                    : "text-taupe hover:text-ivory"
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                Grid
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewLayout("deck")}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                  viewLayout === "deck"
+                    ? "bg-ivory text-espresso shadow"
+                    : "text-taupe hover:text-ivory"
+                }`}
+              >
+                <SquareStack className="h-3.5 w-3.5" />
+                Spotlight
+              </button>
+            </div>
+
+            {onOpenVoiceOnboarding && (
+              <button
+                type="button"
+                onClick={onOpenVoiceOnboarding}
+                className="inline-flex items-center gap-1.5 rounded-2xl border border-ivory/15 bg-ivory/[0.08] px-3.5 py-2 text-xs font-semibold text-ivory backdrop-blur transition hover:bg-ivory/15"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-champagne-soft" />
+                Tune Vibe DNA
+              </button>
+            )}
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 flex gap-2">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Optional: search a specific tonight plan (or leave blank for your Dual-Vector Daily Slate)..."
-              className="w-full rounded-2xl border border-white/10 bg-black/40 py-2.5 pl-10 pr-4 text-sm text-white placeholder-zinc-500 focus:border-violet-400 focus:outline-none"
-            />
-          </div>
-          <button
-            type="submit"
-            className={`rounded-2xl px-5 py-2.5 text-xs font-semibold text-white transition ${
-              isDating
-                ? "bg-gradient-to-r from-rose-500 to-fuchsia-600"
-                : "bg-gradient-to-r from-cyan-500 to-violet-600"
-            }`}
-          >
-            Rank Vibes
-          </button>
-        </form>
-
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {SAMPLE_VIBE_QUERIES.map((chip) => (
+        {/* Filter Chips */}
+        <div className="no-scrollbar mt-4 flex gap-2 overflow-x-auto pb-1">
+          {FILTER_PILLS.map((pill) => {
+            const active = filter === pill.id;
+            return (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => {
+                  setFilter(pill.id);
+                  setDeckIndex(0);
+                }}
+                className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                  active
+                    ? "border-ivory/30 bg-ivory text-espresso shadow"
+                    : "border-ivory/10 bg-espresso/30 text-taupe-soft hover:border-ivory/25 hover:text-ivory"
+                }`}
+              >
+                {pill.label}
+              </button>
+            );
+          })}
+          {passedIds.size > 0 && (
             <button
-              key={chip}
-              onClick={() => {
-                setQuery(chip);
-                onSearchQuery(chip);
-              }}
-              className="rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1 text-xs text-zinc-300 transition hover:border-white/25 hover:text-white"
+              type="button"
+              onClick={() => setPassedIds(new Set())}
+              className="shrink-0 rounded-full border border-champagne/30 bg-champagne-deep/15 px-3.5 py-1.5 text-xs font-semibold text-champagne-soft hover:bg-champagne-deep/25"
             >
-              {chip}
-            </button>
-          ))}
-          {query && (
-            <button
-              onClick={() => {
-                setQuery("");
-                onSearchQuery("");
-              }}
-              className="rounded-full border border-rose-500/30 bg-rose-500/10 px-3 py-1 text-xs text-rose-300"
-            >
-              Back to Curated Daily Slate
+              Restore {passedIds.size} Passed
             </button>
           )}
         </div>
       </div>
 
-      {/* Explainable Daily Slate Grid */}
-      {loading ? (
-        <div className="grid gap-5 md:grid-cols-2">
-          {[1, 2, 3, 4].map((n) => (
-            <div
-              key={n}
-              className="h-80 animate-pulse rounded-3xl border border-white/5 bg-white/[0.03]"
-            />
-          ))}
+      {/* Empty State */}
+      {filtered.length === 0 ? (
+        <div className="luxury-card flex flex-col items-center justify-center rounded-[2rem] p-12 text-center">
+          <Sparkles className="h-8 w-8 text-coral-soft" />
+          <h3 className="mt-3 text-lg font-bold text-ivory">
+            You&apos;ve seen everyone in this filter
+          </h3>
+          <p className="mt-1 text-xs text-taupe">
+            Switch back to All Vibes or restore passed profiles to keep exploring.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setFilter("all");
+              setPassedIds(new Set());
+            }}
+            className="mt-4 rounded-2xl bg-ivory px-5 py-2.5 text-xs font-bold text-espresso hover:bg-ivory-dim"
+          >
+            Show All {candidates.length} Profiles
+          </button>
+        </div>
+      ) : viewLayout === "deck" && activeDeckCard ? (
+        /* Spotlight Single-Card Deck Mode */
+        <div className="space-y-4">
+          <CandidateCard
+            key={activeDeckCard.profile.user_id}
+            item={activeDeckCard}
+            viewerId={viewerId}
+            activeMode={activeMode}
+            spotlight
+            onSparkAndChat={onSparkAndChat}
+            onPass={handlePass}
+            onOpenCompatibility={onOpenCompatibility}
+          />
+          {filtered.length > 1 && (
+            <div className="flex items-center justify-center gap-4">
+              <button
+                type="button"
+                onClick={() =>
+                  setDeckIndex(
+                    (i) => (i - 1 + filtered.length) % filtered.length
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-2xl border border-ivory/10 bg-ivory/[0.05] px-4 py-2 text-xs font-semibold text-ivory-dim hover:bg-ivory/10"
+              >
+                <ChevronLeft className="h-4 w-4" />
+                Previous
+              </button>
+              <span className="text-xs font-medium text-taupe">
+                {(deckIndex % filtered.length) + 1} / {filtered.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => setDeckIndex((i) => (i + 1) % filtered.length)}
+                className="inline-flex items-center gap-1.5 rounded-2xl border border-ivory/10 bg-ivory/[0.05] px-4 py-2 text-xs font-semibold text-ivory-dim hover:bg-ivory/10"
+              >
+                Next
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          )}
         </div>
       ) : (
-        <div className="grid gap-5 md:grid-cols-2">
-          {candidates.map((cand) => {
-            const p = cand.profile;
-            const fwdPct = Math.round(
-              (cand.my_desired_to_their_actual ?? cand.vector_score) * 100
-            );
-            const revPct = Math.round(
-              (cand.their_desired_to_my_actual ?? cand.vector_score) * 100
-            );
-            const sharedValues = cand.shared_values || [];
-            const hooks = cand.voice_grounded_hooks || [];
-
-            return (
-              <div
-                key={p.user_id}
-                className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-white/[0.09] bg-[#101018]/90 p-5 transition hover:border-white/20"
-              >
-                <div
-                  className={`pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b opacity-40 ${p.cover_gradient}`}
-                />
-
-                <div className="relative space-y-3.5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <Avatar
-                        src={p.avatar_url}
-                        name={p.display_name}
-                        online={p.online}
-                        size="lg"
-                      />
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <h3 className="text-base font-bold text-white">
-                            {p.display_name}, {p.age}
-                          </h3>
-                          {p.is_verified && (
-                            <BadgeCheck className="h-4 w-4 text-cyan-400" />
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1 text-xs text-zinc-400">
-                          <MapPin className="h-3 w-3" />
-                          {p.neighborhood} • {p.pronouns}
-                        </div>
-                      </div>
-                    </div>
-
-                    <button
-                      onClick={() => onOpenCompatibility(p.user_id, p)}
-                      className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-bold transition hover:scale-105 ${
-                        isDating
-                          ? "border-rose-500/40 bg-rose-500/15 text-rose-200"
-                          : "border-cyan-400/40 bg-cyan-500/15 text-cyan-200"
-                      }`}
-                    >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      {cand.vibe_score}% Mutual Fit
-                    </button>
-                  </div>
-
-                  {/* Bidirectional Dual-Vector Explainability Pill */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-violet-400/20 bg-violet-500/10 px-3 py-2 text-[11px] text-violet-200">
-                    <span className="inline-flex items-center gap-1.5 font-semibold">
-                      <ArrowLeftRight className="h-3.5 w-3.5 text-violet-400" />
-                      You → Them: {fwdPct}% cos • Them → You: {revPct}% cos
-                    </span>
-                    {sharedValues.length > 0 && (
-                      <span className="text-emerald-300">
-                        Values: {sharedValues.slice(0, 2).join(" • ")}
-                      </span>
-                    )}
-                  </div>
-
-                  <p className="text-sm leading-relaxed text-zinc-200">
-                    {p.bio}
-                  </p>
-
-                  {/* Voice-Grounded Hooks & Communication Cadence */}
-                  {(hooks.length > 0 || cand.complementary_cadence) && (
-                    <div className="space-y-1.5 rounded-2xl border border-white/[0.08] bg-black/35 p-3 text-xs">
-                      <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-rose-300">
-                        <Volume2 className="h-3.5 w-3.5" />
-                        Why You Click (Voice-Grounded)
-                      </div>
-                      {hooks.slice(0, 2).map((h, idx) => (
-                        <p key={idx} className="text-zinc-200 leading-relaxed">
-                          • {h}
-                        </p>
-                      ))}
-                      {cand.complementary_cadence && (
-                        <p className="text-[11px] text-cyan-300 pt-0.5">
-                          ⏱ Rhythm: {cand.complementary_cadence}
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Tags with shared highlight */}
-                  <div className="flex flex-wrap gap-1.5">
-                    {p.vibe_tags.map((tag) => {
-                      const isShared = cand.shared_tags.some(
-                        (s) => s.toLowerCase() === tag.toLowerCase()
-                      );
-                      return (
-                        <span
-                          key={tag}
-                          className={`rounded-full border px-2.5 py-0.5 text-[11px] ${
-                            isShared
-                              ? "border-amber-400/40 bg-amber-500/15 font-medium text-amber-200"
-                              : "border-white/10 bg-white/[0.03] text-zinc-400"
-                          }`}
-                        >
-                          {isShared ? `✦ ${tag}` : tag}
-                        </span>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Actions */}
-                <div className="relative mt-5 flex items-center gap-2.5 border-t border-white/[0.07] pt-4">
-                  <button
-                    onClick={() => onOpenCompatibility(p.user_id, p)}
-                    className="flex-1 rounded-xl border border-white/15 bg-white/[0.04] py-2.5 text-xs font-semibold text-zinc-200 transition hover:bg-white/10"
-                  >
-                    Deep Compatibility
-                  </button>
-                  <button
-                    onClick={() => onSparkAndChat(p.user_id)}
-                    className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold text-white shadow-lg transition hover:opacity-95 ${
-                      isDating
-                        ? "bg-gradient-to-r from-rose-500 to-fuchsia-600 shadow-rose-500/20"
-                        : "bg-gradient-to-r from-cyan-500 to-violet-600 shadow-cyan-500/20"
-                    }`}
-                  >
-                    <MessageCircleHeart className="h-3.5 w-3.5" />
-                    Voice Opener &amp; Chat
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+        /* Curated Multi-Column Editorial Grid */
+        <div className="grid gap-5 sm:grid-cols-2">
+          {filtered.map((item) => (
+            <CandidateCard
+              key={item.profile.user_id}
+              item={item}
+              viewerId={viewerId}
+              activeMode={activeMode}
+              onSparkAndChat={onSparkAndChat}
+              onPass={handlePass}
+              onOpenCompatibility={onOpenCompatibility}
+            />
+          ))}
         </div>
       )}
     </div>
