@@ -80,6 +80,8 @@ async def get_optional_user_id(
         token = authorization.split(" ", 1)[1].strip()
         if token:
             return decode_access_token(token, settings)
+    if settings.environment.lower() == "production":
+        return None
     if x_demo_user_id and x_demo_user_id.strip():
         return x_demo_user_id.strip()
     return getattr(request.app.state, "default_demo_user_id", None)

@@ -431,7 +431,9 @@ def start_span(name: str, input_data: dict[str, Any] | None = None,
     """
     ctx = _active_trace.get()
     if ctx is None:
-        if not trace_store.enabled and _get_client(settings) is None:
+        enabled = (settings.trace_enabled if settings is not None and
+                   hasattr(settings, "trace_enabled") else trace_store.enabled)
+        if not enabled and _get_client(settings) is None:
             yield SpanHandle()
             return
         with start_trace(name, input_data=input_data, settings=settings):

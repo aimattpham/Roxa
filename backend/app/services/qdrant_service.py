@@ -21,6 +21,7 @@ from typing import Any
 from qdrant_client import QdrantClient
 from qdrant_client.http import models as qmodels
 
+from app.core import metrics
 from app.core.config import Settings
 from app.core.logging_config import get_logger
 from app.core.tracing import start_span
@@ -29,6 +30,11 @@ from app.services.embeddings import Embedder
 from app.services.rerank import Reranker, get_reranker
 
 log = get_logger(__name__)
+
+
+def _timed_rerank(reranker: Reranker, query: str, docs: list[str]) -> list[float]:
+    with metrics.timed(metrics.rerank):
+        return reranker.score(query, docs)
 
 
 def _point_uuid(entity_type: str, entity_id: str) -> str:
@@ -114,7 +120,7 @@ class QdrantVibeService:
             return QdrantClient(":memory:")
         try:
             client = QdrantClient(
-                url=url, timeout=1.5, check_compatibility=False
+                url=url, api_key=self.settings.qdrant_api_key or None, timeout=1.5, check_compatibility=False
             )
             client.get_collections()
             log.info("Connected to Qdrant (%s)", url)
@@ -354,6 +360,7 @@ class QdrantVibeService:
                 out[u] = vec
         return out
 
+    @metrics.timed_retrieval("profiles")
     def search_profiles(
         self,
         *,
@@ -369,6 +376,9 @@ class QdrantVibeService:
             {"viewer_id": viewer_id, "mode": mode, "city": city or "any"},
             settings=self.settings,
         ) as span:
+            if top_k <= 0:
+                return []
+            top_k = min(top_k, 100)
             q_vec = self.embedder.embed([query_text])[0]
             points = self._query_actual_profiles(
                 q_vec=q_vec,
@@ -424,7 +434,7 @@ class QdrantVibeService:
                     },
                     settings=self.settings,
                 ):
-                    ce_scores = self.reranker.score(query_text, candidate_docs)
+                    ce_scores = _timed_rerank(self.reranker, query_text, candidate_docs)
                     for uid, ce in zip(candidates_to_rerank, ce_scores):
                         rerank_scores[uid] = ce
                 ordered = sorted(
@@ -452,6 +462,7 @@ class QdrantVibeService:
             span.set_output(hits=len(hits), reranked=bool(rerank_scores))
             return hits
 
+    @metrics.timed_retrieval("bidirectional")
     def search_bidirectional_slate(
         self,
         *,
@@ -474,6 +485,9 @@ class QdrantVibeService:
             },
             settings=self.settings,
         ) as span:
+            if slate_size <= 0:
+                return []
+            slate_size = min(slate_size, 50)
             my_desired_vec, my_actual_vec = self.embedder.embed(
                 [viewer_desired_doc, viewer_actual_doc]
             )
@@ -561,7 +575,7 @@ class QdrantVibeService:
                 pool_docs = [
                     str(payloads_by_uid[u].get("document", "")) for u in pool
                 ]
-                ce_raw = self.reranker.score(viewer_desired_doc, pool_docs)
+                ce_raw = _timed_rerank(self.reranker, viewer_desired_doc, pool_docs)
                 max_ce = max((abs(x) for x in ce_raw), default=1.0) or 1.0
                 for u, ce in zip(pool, ce_raw):
                     rerank_scores[u] = ce

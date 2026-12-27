@@ -249,6 +249,8 @@ async def generate_wingman_icebreakers(
         match_row = (
             await session.execute(select(Match).where(Match.id == body.match_id))
         ).scalar_one_or_none()
+        if match_row is None or {match_row.user_a_id, match_row.user_b_id} != {current_user_id, body.target_user_id}:
+            raise HTTPException(status_code=404, detail="Match not found.")
         if match_row is not None:
             compat_dict = match_row.compatibility_json
             msg_rows = (

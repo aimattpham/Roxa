@@ -88,6 +88,11 @@ def _build_single_provider_settings(
     cfg.llm_fallbacks = ""
     cfg.lightweight_provider = prov
     cfg.lightweight_fallbacks = ""
+    if prov == "fake":
+        cfg.trace_enabled = False
+        cfg.langfuse_public_key = ""
+        cfg.langfuse_secret_key = ""
+        cfg.router_token_budget = 0
     if model:
         if prov == "mlx":
             cfg.mlx_model = model
@@ -394,7 +399,15 @@ def main() -> int:
     parser.add_argument(
         "--save", action="store_true", help="Save run into evals/history/"
     )
+    parser.add_argument(
+        "--ci-gate", action="store_true",
+        help="Run deterministic fake-provider and in-memory retrieval gates",
+    )
     args = parser.parse_args()
+    if args.ci_gate:
+        # Pin all provider settings to fake and forbid live model selection.
+        args.provider = "fake"
+        args.model = ""
 
     payload = evaluate_provider(
         provider=args.provider,
@@ -422,17 +435,28 @@ def main() -> int:
         f"p95: {payload['p95_latency_ms']} ms  |  "
         f"Cost/1k: ${payload['est_cost_per_1k_usd']:.4f}"
     )
-    print(f"CI Regression Gate: {'PASS' if payload['gate_pass'] else 'FAIL'}")
+    passed = payload["gate_pass"]
+    if args.ci_gate:
+        from evals.retrieval import evaluate_retrieval
 
-    if args.out:
-        Path(args.out).write_text(
-            json.dumps(payload, indent=2), encoding="utf-8"
+        retrieval = evaluate_retrieval()
+        print(
+            f"Retrieval (n={retrieval['n']}): Recall@5={retrieval['recall_at_5']:.3f} "
+            f"MRR={retrieval['mrr']:.3f} "
+            f"Gate={'PASS' if retrieval['gate_pass'] else 'FAIL'}"
         )
+        safety_pass = payload["moderation_score"] >= 0.95
+        print(f"Safety gate: {'PASS' if safety_pass else 'FAIL'}")
+        passed = passed and retrieval["gate_pass"] and safety_pass
+        payload["retrieval"] = retrieval
+        payload["gate_pass"] = passed
+    print(f"CI Regression Gate: {'PASS' if passed else 'FAIL'}")
+    if args.out:
+        Path(args.out).write_text(json.dumps(payload, indent=2), encoding="utf-8")
     if args.save:
         run_id = EvalRunStore.from_env().save(payload)
         print(f"Saved eval run to history: {run_id}")
-
-    return 0 if payload["gate_pass"] else 1
+    return 0 if passed else 1
 
 
 if __name__ == "__main__":

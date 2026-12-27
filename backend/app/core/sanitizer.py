@@ -28,6 +28,10 @@ _INST_BOUNDARY_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Remove HTML markup and script/style bodies before assembling prompts.
+_HTML_BLOCK_RE = re.compile(r"<(script|style)\b[^>]*>.*?</\1\s*>", re.IGNORECASE | re.DOTALL)
+_HTML_TAG_RE = re.compile(r"</?[A-Za-z][A-Za-z0-9:-]*(?:\s+[^<>]{0,1024})?\s*/?>")
+
 # Strips non-printable ASCII control chars while preserving \t and \n
 _ASCII_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
@@ -57,6 +61,8 @@ def sanitize_with_report(text: str | None) -> SanitizeReport:
     cleaned = _SPECIAL_PIPE_TOKEN_RE.sub(_collect, raw)
     cleaned = _XML_CONTROL_TAG_RE.sub(_collect, cleaned)
     cleaned = _INST_BOUNDARY_RE.sub(_collect, cleaned)
+    cleaned = _HTML_BLOCK_RE.sub(_collect, cleaned)
+    cleaned = _HTML_TAG_RE.sub(_collect, cleaned)
 
     if _ASCII_CTRL_RE.search(cleaned):
         found.append("<ascii_ctrl>")

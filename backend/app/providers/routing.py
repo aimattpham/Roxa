@@ -25,6 +25,7 @@ import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
+from app.core import metrics
 from app.core.config import Settings
 from app.core.logging_config import get_logger
 from app.core.tracing import start_span
@@ -167,7 +168,8 @@ class Router:
                                     {"model": model_name},
                                     settings=self.settings) as pspan:
                         started = time.perf_counter()
-                        text = provider.generate(prompt, system=system)
+                        with metrics.timed(metrics.llm_latency.labels(provider=provider.name)):
+                            text = provider.generate(prompt, system=system)
                         latency_ms = round((time.perf_counter() - started) * 1000)
                         pspan.set_output(
                             latency_ms=latency_ms,
@@ -187,6 +189,7 @@ class Router:
                          provider.name, latency_ms)
                 usage_tracker.record(provider.name, model_name,
                                      provider.last_usage)
+                metrics.record_route(task, provider.name, model_name, provider.last_usage)
                 rspan.set_output(
                     provider=provider.name,
                     latency_ms=latency_ms,
@@ -235,6 +238,7 @@ class Router:
                         usage_tracker.record(
                             provider.name, model_name, provider.last_usage
                         )
+                        metrics.record_route(task, provider.name, model_name, provider.last_usage)
 
                     if first_piece is None:
                         health_registry.record_success(provider.name)
@@ -247,9 +251,11 @@ class Router:
 
             # Non-streaming provider fallback: generate & yield space-preserved word chunks
             try:
-                text = provider.generate(prompt, system=system)
+                with metrics.timed(metrics.llm_latency.labels(provider=provider.name)):
+                    text = provider.generate(prompt, system=system)
                 health_registry.record_success(provider.name)
                 usage_tracker.record(provider.name, model_name, provider.last_usage)
+                metrics.record_route(task, provider.name, model_name, provider.last_usage)
                 words = text.split(" ")
 
                 def _word_stream(parts: list[str]) -> Iterator[str]:

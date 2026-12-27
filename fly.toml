@@ -1,0 +1,36 @@
+# Deploy from backend/ with: fly deploy --config ../fly.toml
+app = "roxa-api-change-me"
+primary_region = "sjc"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[deploy]
+  release_command = "alembic upgrade head"
+
+[env]
+  ENVIRONMENT = "production"
+  USE_FAKE_EMBEDDINGS = "true"
+  LLM_PROVIDER = "fake"
+  LIGHTWEIGHT_PROVIDER = "fake"
+  LLM_FALLBACKS = ""
+  LIGHTWEIGHT_FALLBACKS = ""
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "30s"
+    method = "GET"
+    path = "/healthz"
+
+[[vm]]
+  memory = "2gb"
+  cpu_kind = "shared"
+  cpus = 1

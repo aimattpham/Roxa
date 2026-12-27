@@ -28,12 +28,29 @@ jobs:
       - name: Run Ruff linter
         run: ruff check --config backend/ruff.toml backend/app backend/tests evals
 
+      - name: Verify migrations on an isolated database
+        working-directory: backend
+        env:
+          DATABASE_URL: "sqlite+aiosqlite:////tmp/roxa-ci-migrations.db"
+        run: |
+          alembic upgrade head
+          alembic downgrade base
+          alembic upgrade head
+
       - name: Run Pytest
         working-directory: backend
         env:
           USE_FAKE_EMBEDDINGS: "true"
           LLM_PROVIDER: "fake"
+          LIGHTWEIGHT_PROVIDER: "fake"
         run: pytest -v
+
+      - name: Run offline eval regression gate
+        env:
+          USE_FAKE_EMBEDDINGS: "true"
+          LLM_PROVIDER: "fake"
+          TRACE_ENABLED: "false"
+        run: python -m evals.run --ci-gate
 
   frontend:
     name: Frontend (Typecheck & Next.js Build)
@@ -50,7 +67,7 @@ jobs:
           node-version: "22"
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: TypeScript lint check
         run: npm run lint

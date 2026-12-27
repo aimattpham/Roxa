@@ -190,9 +190,9 @@ def _craft_smart_offline_reply(
     # 1. Voice check-in card response
     if user_msg_kind == "voice_checkin" or "voice vibe check-in" in lower:
         options = flair.get("checkin") or [
-            f"yesss I'm so down for a 5-min voice check! Way better than texting back and forth all week — free tonight after 8?",
+            "yesss I'm so down for a 5-min voice check! Way better than texting back and forth all week — free tonight after 8?",
             f"love that you sent a voice check-in instead of dragging out small talk. Let's hop on for 5 mins and plan a {neighborhood} spot!",
-            f"accepted! Honestly voice chemistry is everything — give me 10 minutes to pour a drink and I'm ready.",
+            "accepted! Honestly voice chemistry is everything — give me 10 minutes to pour a drink and I'm ready.",
         ]
         reply = _pick_unused(options, prior_partner_msgs, seed_key)
         kind = "voice_note"
@@ -201,7 +201,7 @@ def _craft_smart_offline_reply(
         options = [
             f"wait okay you actually have a really good voice?? sending a quick voice note back because now I have to match the energy — what are you getting into in {neighborhood} this week?",
             f"okay voice notes are officially undefeated, I could literally hear you smiling on that one. Tell me your go-to {first_tag} spot and I'll tell you mine.",
-            f"not me replaying that twice haha. Love the energy — are you more of a spontaneous weeknight drink person or a Saturday afternoon adventure person?",
+            "not me replaying that twice haha. Love the energy — are you more of a spontaneous weeknight drink person or a Saturday afternoon adventure person?",
         ]
         reply = _pick_unused(options, prior_partner_msgs, seed_key)
         kind = "voice_note"
@@ -234,8 +234,8 @@ def _craft_smart_offline_reply(
     ):
         options = flair.get("plans") or [
             f"I'm definitely down — how about we meet in {neighborhood} and see where the night goes? I know a hidden spot that fits our {first_tag} vibe.",
-            f"say less! Thursday or Friday evening works best for me. You pick the first round, I'll pick the late-night food stop.",
-            f"honestly love that you actually suggest real plans instead of endless texting. Let's lock in a time — are you free after 7:30?",
+            "say less! Thursday or Friday evening works best for me. You pick the first round, I'll pick the late-night food stop.",
+            "honestly love that you actually suggest real plans instead of endless texting. Let's lock in a time — are you free after 7:30?",
         ]
         reply = _pick_unused(options, prior_partner_msgs, seed_key)
         kind = "voice_note" if turn_number % 3 == 0 else "text"
@@ -261,8 +261,8 @@ def _craft_smart_offline_reply(
         )
     ):
         options = flair.get("tease") or [
-            f"okay careful Matt, keep talking like that and I might actually clear my Friday night for you 😏",
-            f"bold move coming out swinging like that — lucky for you I'm into confidence. What else have you got?",
+            "okay careful Matt, keep talking like that and I might actually clear my Friday night for you 😏",
+            "bold move coming out swinging like that — lucky for you I'm into confidence. What else have you got?",
             f"haha okay you're smooth, I'll give you that. Now let's see if you're just as charming over a drink in {neighborhood}.",
         ]
         reply = _pick_unused(options, prior_partner_msgs, seed_key)
@@ -290,7 +290,7 @@ def _craft_smart_offline_reply(
             f"wait I was literally just looking at your profile — {first_tag} + {neighborhood} energy is dangerously my type. How's your night going so far?",
             f"okay I'm into this energy already. Quick vibe check: spontaneous late-night {first_tag} run or slow Sunday morning espresso walk?",
             f"haha I like how you think. Seriously though, when are we testing if this banter holds up in real life? I'm around {neighborhood} this week.",
-            f"not gonna lie, you're way more fun to talk to than 99% of my inbox. Give me the honest answer — what made you spark on my profile first?",
+            "not gonna lie, you're way more fun to talk to than 99% of my inbox. Give me the honest answer — what made you spark on my profile first?",
         ]
         reply = _pick_unused(options, prior_partner_msgs, seed_key)
         kind = "voice_note" if turn_number % 4 == 2 else "text"

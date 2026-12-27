@@ -1,12 +1,16 @@
 """Roxa v2 — Dating + Social Hybrid FastAPI Application."""
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
+from time import perf_counter
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel
+from sqlalchemy import text
 
 from app.agents.vibe_graph import VibeMultiAgentEngine
 from app.api import (
@@ -19,6 +23,7 @@ from app.api import (
     onboarding,
 )
 from app.api.deps import sync_all_profiles_to_qdrant
+from app.core import metrics
 from app.core.audit import AuditLog
 from app.core.config import Settings
 from app.core.db import (
@@ -55,9 +60,11 @@ def create_app(
     settings: Settings | None = None,
     *,
     embedder: Embedder | None = None,
-    seed_demo: bool = True,
+    seed_demo: bool | None = None,
 ) -> FastAPI:
     cfg = settings or Settings.from_env()
+    if seed_demo is None:
+        seed_demo = cfg.environment.lower() != "production"
     setup_logging()
 
     emb = embedder or get_embedder(cfg)
@@ -79,9 +86,11 @@ def create_app(
             cfg.qdrant_url,
         )
         await redis_svc.connect()
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-            await conn.run_sync(ensure_v3_columns)
+        # Production schemas are managed by Alembic before startup.
+        if cfg.environment.lower() != "production":
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+                await conn.run_sync(ensure_v3_columns)
         if seed_demo:
             async with session_factory() as session:
                 viewer_id = await ensure_seeded(session)
@@ -138,13 +147,14 @@ def create_app(
 
     @application.middleware("http")
     async def redis_rate_limit_middleware(request: Request, call_next):
-        if request.url.path in ("/health", "/api/v1/health"):
+        if request.url.path in ("/health", "/api/v1/health", "/healthz", "/readyz", "/metrics"):
             return await call_next(request)
         client_host = request.client.host if request.client else "local"
         allowed, _count = await redis_svc.allow_request(
             client_host, limit_per_min=cfg.rate_limit_per_min
         )
         if not allowed:
+            metrics.rejections.inc()
             return JSONResponse(
                 status_code=429,
                 content={"detail": "Rate limit exceeded. Try again shortly."},
@@ -152,7 +162,47 @@ def create_app(
             )
         return await call_next(request)
 
+    @application.middleware("http")
+    async def measure_http(request: Request, call_next):
+        start = perf_counter()
+        status = 500
+        try:
+            response = await call_next(request)
+            status = response.status_code
+            return response
+        finally:
+            route = getattr(request.scope.get("route"), "path", "unmatched")
+            method = request.method if request.method in {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"} else "OTHER"
+            metrics.http_requests.labels(method=method, route=route, status=str(status)).inc()
+            metrics.http_latency.labels(method=method, route=route).observe(perf_counter() - start)
+
     setup_opentelemetry(application, cfg)
+
+    @application.get("/metrics", include_in_schema=False)
+    async def prometheus_metrics():
+        return Response(generate_latest(metrics.registry), headers={"Content-Type": CONTENT_TYPE_LATEST})
+
+    @application.get("/healthz", tags=["system"])
+    async def liveness():
+        return {"status": "ok"}
+
+    @application.get("/readyz", tags=["system"])
+    async def readiness():
+        async def check_database():
+            async with engine.connect() as conn:
+                await conn.execute(text("SELECT 1"))
+
+        try:
+            await asyncio.wait_for(check_database(), timeout=3)
+            if (cfg.environment.lower() == "production"
+                    and cfg.qdrant_url not in ("", ":memory:")
+                    and qdrant_svc.is_in_memory):
+                raise RuntimeError("Configured Qdrant is unavailable")
+            if not qdrant_svc.is_in_memory:
+                await asyncio.wait_for(asyncio.to_thread(qdrant_svc.client.get_collections), timeout=3)
+        except Exception:
+            return JSONResponse(status_code=503, content={"status": "not_ready"})
+        return {"status": "ready"}
 
     @application.get("/health", response_model=HealthResponse, tags=["system"])
     @application.get(

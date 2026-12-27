@@ -41,6 +41,7 @@ class Settings:
     database_url: str = "postgresql+psycopg://roxa:roxa@localhost:5432/roxa"
     redis_url: str = "redis://localhost:6379/0"
     qdrant_url: str = "http://localhost:6333"
+    qdrant_api_key: str = ""
     qdrant_collection: str = "roxa_vibes"
 
     # Embeddings & Cross-Encoder Reranking (Hugging Face local models)
@@ -125,6 +126,7 @@ class Settings:
             ),
             redis_url=_env("REDIS_URL", "redis://localhost:6379/0"),
             qdrant_url=_env("QDRANT_URL", "http://localhost:6333"),
+            qdrant_api_key=_env("QDRANT_API_KEY"),
             qdrant_collection=_env("QDRANT_COLLECTION", "roxa_vibes"),
             embedding_model=_env(
                 "EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2"

@@ -84,3 +84,74 @@ Evaluated on `evals/golden.jsonl` (`n = 20` golden tasks across Voice Persona DN
 > - **Streaming Voice Turn TTFT (`enable_thinking=False`)**: `516 ms` prompt evaluation (`24` prompt tokens at `46.5 tok/s`).
 > - **Structured JSON Batch (`p50 = 11,957 ms`, `p95 = 27,898 ms`)**: Includes full Pydantic v2 JSON Schema prompt processing, reasoning pass on deep compatibility/persona tasks, and automatic 1-retry self-correction when char-length constraints (`max_length`) trigger retry feedback.
 > - `mlx-community/Qwen4-35B-A3B-8bit` was not loaded in `http://localhost:8080/v1/models` during this run, and `OPENAI_API_KEY` was unset; neither latency is fabricated. Load stock weights via `MLX_MODEL=mlx-community/Qwen4-35B-A3B-8bit` or set `OPENAI_API_KEY` and re-run `python -m evals.benchmark` for live A/B comparison.
+
+---
+
+## Production Operations & Quality
+
+### Database migrations
+
+From `backend/`, set `DATABASE_URL` to the intended database and run
+`alembic upgrade head`. Use `alembic current` and `alembic history` to inspect
+the revision. Back up existing databases first. For databases created before
+Alembic, verify that every table, column, index and constraint matches the
+baseline, including the v3 columns, before running `alembic stamp head`.
+A stamp records a revision without changing the schema. A downgrade to base
+drops the baseline tables and their data.
+
+### Health and telemetry
+
+The API exposes `/healthz` for liveness, `/readyz` for dependency readiness, and
+`/metrics` in Prometheus format. OpenTelemetry hooks are available through the
+existing tracing configuration. Restrict access to operational endpoints at
+the network boundary. Spans are retained in memory by default. Set
+`OTEL_EXPORTER_OTLP_ENDPOINT` to an OTLP/HTTP collector to enable export.
+
+### Offline regression gate
+
+From the repository root, install `backend/requirements.txt` in a virtual
+environment, then run
+
+```bash
+python -m evals.run --ci-gate
+cd backend
+pytest
+```
+
+The gate pins the fake LLM provider and uses an in-memory Qdrant index with
+deterministic embeddings and reranking. It checks schema validity (≥95%),
+overall rubric score (≥85%), safety score (≥95%), Recall@5 (≥90%) and MRR
+(≥70%). The retrieval corpus has 16 profiles and 8 labeled queries. These
+checks measure integration and ranking regressions on the fixture, and do not
+establish the quality of a live model. The existing `--provider` options
+remain available for explicitly configured live evaluations. CI also runs
+migration upgrade/downgrade checks, Ruff, the full backend suite, and the
+frontend typecheck and production build. The current backend suite has
+**36 passing tests**. The latest local offline gate scored 95% overall, 100%
+schema validity, 100% safety, Recall@5 of 1.000 and MRR of 1.000.
+
+### Cloud deployment
+
+`render.yaml` defines separate API and web services, Postgres and Redis.
+Provide a persistent Qdrant endpoint in `QDRANT_URL` and its key in
+`QDRANT_API_KEY` when required. The API uses a paid Render plan so its
+pre-deploy migration runs before the new version starts. Configure
+`CORS_ORIGINS` with the frontend's HTTPS origin and set the web service's
+`NEXT_PUBLIC_API_BASE` and `NEXT_PUBLIC_WS_BASE` to the public API HTTPS and
+WSS URLs. These public values are compiled into the frontend image, so rebuild
+it after changing them.
+
+For Fly, choose unique app names in `fly.toml` and `fly.frontend.toml`.
+Provision Postgres, Redis and Qdrant, then set `DATABASE_URL`, `REDIS_URL`,
+`QDRANT_URL`, `QDRANT_API_KEY` if needed, `JWT_SECRET`, and `CORS_ORIGINS` as
+API secrets. Deploy from each service directory after creating the apps.
+The backend runs Alembic as a release command. For the frontend, pass
+`NEXT_PUBLIC_API_BASE` and `NEXT_PUBLIC_WS_BASE` as Docker build arguments
+using `fly deploy --config ../fly.frontend.toml --build-arg NAME=value` from
+`frontend/` (repeat `--build-arg` for both values).
+
+The cloud templates default to fake LLM and embedding providers for a
+self-contained demonstration. Configure a real provider, appropriate secrets,
+and a suitably sized machine before serving production AI traffic. Persistent
+Qdrant, database backups, and private network access remain deployment
+requirements. No cloud resources are created by these files.

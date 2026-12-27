@@ -6,7 +6,7 @@ from opentelemetry import trace
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export import BatchSpanProcessor, SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from app.core.config import Settings
@@ -34,6 +34,16 @@ def setup_opentelemetry(app: FastAPI, settings: Settings) -> None:
         )
         provider = TracerProvider(resource=resource)
         provider.add_span_processor(SimpleSpanProcessor(otel_span_exporter))
+        if settings.otel_exporter_otlp_endpoint:
+            try:
+                from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+
+                endpoint = settings.otel_exporter_otlp_endpoint.rstrip("/")
+                if not endpoint.endswith("/v1/traces"):
+                    endpoint += "/v1/traces"
+                provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=endpoint)))
+            except Exception as exc:
+                log.warning("OTLP exporter unavailable; continuing with local tracing: %s", exc)
         trace.set_tracer_provider(provider)
         _provider_initialized = True
         log.info(

@@ -18,6 +18,7 @@ from typing import TypeVar
 
 from pydantic import BaseModel, ValidationError
 
+from app.core import metrics
 from app.core.config import Settings
 from app.core.logging_config import get_logger
 from app.core.sanitizer import sanitize_user_text
@@ -123,9 +124,10 @@ def generate_structured_routed(
                         settings=settings,
                     ) as pspan:
                         call_start = time.perf_counter()
-                        raw_text = provider.generate(
-                            attempt_prompt, system=system
-                        )
+                        with metrics.timed(metrics.llm_latency.labels(provider=provider.name)):
+                            raw_text = provider.generate(
+                                attempt_prompt, system=system
+                            )
                         call_ms = round(
                             (time.perf_counter() - call_start) * 1000
                         )
@@ -152,6 +154,7 @@ def generate_structured_routed(
                 usage_tracker.record(
                     provider.name, model_name, provider.last_usage
                 )
+                metrics.record_route(task, provider.name, model_name, provider.last_usage)
 
                 try:
                     parsed = json.loads(_extract_json(raw_text))
