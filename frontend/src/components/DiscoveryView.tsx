@@ -4,31 +4,36 @@ import React, { useMemo, useRef, useState } from "react";
 import {
   BadgeCheck,
   Briefcase,
+  Captions,
   ChevronLeft,
   ChevronRight,
   Flame,
   Heart,
   LayoutGrid,
   MapPin,
-  MessageCircleHeart,
   Mic,
   Pause,
   Play,
   Ruler,
   Sparkles,
   SquareStack,
-  Volume2,
+  Video,
   X,
 } from "lucide-react";
 import { roxaApi } from "@/lib/api";
 import type { ActiveMode, DiscoverCandidate } from "@/lib/types";
+import { MediaCaptureBar, type CapturedMediaPayload } from "./MediaCaptureBar";
 
 interface DiscoveryViewProps {
   candidates: DiscoverCandidate[];
   viewerId: string;
   activeMode: ActiveMode;
   antiScrollPolicy?: string | null;
-  onSparkAndChat: (targetUserId: string) => Promise<void>;
+  onSparkAndChat: (
+    targetUserId: string,
+    introText?: string,
+    messageKind?: "video_note" | "voice_note"
+  ) => Promise<void>;
   onOpenCompatibility: (targetUserId: string) => void;
   onOpenVoiceOnboarding?: () => void;
 }
@@ -57,7 +62,11 @@ function CandidateCard({
   viewerId: string;
   activeMode: ActiveMode;
   spotlight?: boolean;
-  onSparkAndChat: (targetUserId: string) => Promise<void>;
+  onSparkAndChat: (
+    targetUserId: string,
+    introText?: string,
+    messageKind?: "video_note" | "voice_note"
+  ) => Promise<void>;
   onPass: (targetUserId: string) => void;
   onOpenCompatibility: (targetUserId: string) => void;
 }) {
@@ -74,6 +83,8 @@ function CandidateCard({
   const [playingIntro, setPlayingIntro] = useState(false);
   const [loadingIntro, setLoadingIntro] = useState(false);
   const [sparking, setSparking] = useState(false);
+  const [replyOpen, setReplyOpen] = useState(false);
+  const [replyTargetLabel, setReplyTargetLabel] = useState<string>("profile video");
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const isDating = activeMode === "dating";
@@ -119,6 +130,16 @@ function CandidateCard({
   async function handleSpark() {
     setSparking(true);
     try { await onSparkAndChat(profile.user_id); } finally { setSparking(false); }
+  }
+
+  async function handleProfileReply(payload: CapturedMediaPayload) {
+    setSparking(true);
+    try {
+      await onSparkAndChat(profile.user_id, payload.transcript, payload.kind);
+      setReplyOpen(false);
+    } finally {
+      setSparking(false);
+    }
   }
 
   const myToTheir = Math.round((item.my_desired_to_their_actual || 0.82) * 100);
@@ -305,37 +326,84 @@ function CandidateCard({
       {/* Editorial Body Below Photo */}
       <div className="flex flex-1 flex-col justify-between space-y-4 p-5">
         <div className="space-y-3.5">
-          {/* Voice Intro Transcript Quote */}
+          {/* Video Intro Spelled-Out Captions */}
           {profile.voice_intro && (
-            <button
-              type="button"
-              onClick={toggleVoiceIntro}
-              className="w-full rounded-2xl border border-coral-deep/20 bg-gradient-to-r from-coral-deep/[0.09] via-coral/[0.06] to-transparent px-3.5 py-2.5 text-left transition hover:border-champagne/35"
-            >
-              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-champagne-soft">
-                <Volume2 className="h-3 w-3" />
-                Voice Intro
+            <div className="rounded-2xl border border-coral-deep/20 bg-gradient-to-r from-coral-deep/[0.09] via-coral/[0.06] to-transparent px-3.5 py-2.5 text-left">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={toggleVoiceIntro}
+                  className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-champagne-soft hover:text-ivory"
+                >
+                  <Captions className="h-3 w-3" />
+                  Video Captions (Spelled Out)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReplyTargetLabel(`${profile.display_name.split(" ")[0]}'s video intro`);
+                    setReplyOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full border border-champagne/35 bg-champagne/10 px-2.5 py-0.5 text-[10px] font-bold text-champagne-soft hover:bg-champagne/20"
+                >
+                  <Mic className="h-2.5 w-2.5" />
+                  Voice Reply
+                </button>
               </div>
               <p className="mt-1 text-xs italic leading-relaxed text-ivory-dim">
                 &ldquo;{profile.voice_intro}&rdquo;
               </p>
-            </button>
+            </div>
           )}
 
-          {/* Bio */}
-          <p className="text-[13.5px] leading-relaxed text-taupe-soft">
-            {profile.bio}
-          </p>
-
-          {/* Featured Vibe Prompt */}
+          {/* Featured Video Prompt (Captions + Voice-Default Reply) */}
           {profile.vibe_prompts?.[0] && (
             <div className="rounded-2xl border border-ivory/[0.07] bg-ivory/[0.025] p-3.5">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-coral-pale/90">
-                {profile.vibe_prompts[0].question}
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-coral-pale/90">
+                  {profile.vibe_prompts[0].question}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReplyTargetLabel(profile.vibe_prompts[0].question);
+                    setReplyOpen(true);
+                  }}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-ivory/15 bg-ivory/[0.06] px-2.5 py-0.5 text-[10px] font-bold text-ivory-dim hover:border-champagne/40 hover:text-champagne-soft"
+                >
+                  <Mic className="h-2.5 w-2.5" />
+                  Reply
+                </button>
               </div>
-              <p className="mt-1 text-xs font-medium leading-relaxed text-ivory">
-                {profile.vibe_prompts[0].answer}
+              <p className="mt-1 text-xs italic font-medium leading-relaxed text-ivory">
+                &ldquo;{profile.vibe_prompts[0].answer}&rdquo;
               </p>
+            </div>
+          )}
+
+          {/* Inline Profile Reply Recorder: VOICE DEFAULT, VIDEO OPTION, ZERO TYPING */}
+          {replyOpen && (
+            <div className="rounded-2xl border border-champagne/35 bg-espresso/75 p-3.5 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-champagne-soft">
+                  Respond to {replyTargetLabel}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setReplyOpen(false)}
+                  className="text-[10px] font-semibold text-taupe hover:text-ivory"
+                >
+                  Cancel
+                </button>
+              </div>
+              <MediaCaptureBar
+                defaultMode="voice"
+                compact
+                sending={sparking}
+                contextLabel="Voice-only default • Video option • No typing"
+                fallbackPromptText={`Hey ${profile.display_name.split(" ")[0]}, had to respond to your ${replyTargetLabel.toLowerCase()} — your vibe is elite.`}
+                onSend={handleProfileReply}
+              />
             </div>
           )}
 
@@ -408,19 +476,21 @@ function CandidateCard({
           </button>
           <button
             type="button"
-            onClick={toggleVoiceIntro}
-            disabled={loadingIntro}
-            aria-label={playingIntro ? `Pause ${profile.display_name} voice intro` : `Hear ${profile.display_name} voice intro before replying`}
-            className="flex h-12 items-center justify-center gap-1.5 rounded-full border border-ivory/[0.12] bg-ivory/[0.04] px-3 text-xs font-semibold text-ivory-dim transition hover:border-coral/45 hover:bg-coral/[0.1] hover:text-ivory active:scale-95 disabled:opacity-50"
+            onClick={() => {
+              setReplyTargetLabel(`${profile.display_name.split(" ")[0]}'s profile`);
+              setReplyOpen((v) => !v);
+            }}
+            aria-label={`Reply to ${profile.display_name} with voice or video`}
+            className="flex h-12 items-center justify-center gap-1.5 rounded-full border border-champagne/40 bg-champagne/[0.1] px-3 text-xs font-bold text-champagne-soft transition hover:bg-champagne/[0.18] active:scale-95"
           >
-            <Mic className="h-4 w-4 text-coral-soft" />
-            {playingIntro ? "Pause Voice" : "Hear Voice"}
+            <Mic className="h-4 w-4" />
+            Voice / Video Reply
           </button>
           <button
             type="button"
             onClick={handleSpark}
             disabled={sparking}
-            aria-label={`Match and start chat with ${profile.display_name}`}
+            aria-label={`Match and start video chat with ${profile.display_name}`}
             className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-coral px-2 text-sm font-bold text-ivory shadow-coral transition hover:bg-coral-soft active:scale-[0.97] disabled:opacity-60"
           >
             {sparking ? (
@@ -430,8 +500,8 @@ function CandidateCard({
               </>
             ) : (
               <>
-                <MessageCircleHeart className="h-4 w-4" />
-                Match &amp; Chat
+                <Video className="h-4 w-4" />
+                Match &amp; Video
               </>
             )}
           </button>

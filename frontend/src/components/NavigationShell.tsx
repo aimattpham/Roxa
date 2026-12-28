@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import {
-  AudioLines,
+  CalendarClock,
   Check,
   ChevronRight,
   Compass,
@@ -19,7 +19,7 @@ import {
 import type { ActiveMode, Profile } from "@/lib/types";
 import { Avatar } from "./Avatar";
 
-export type NavTab = "feed" | "discover" | "chat" | "profile";
+export type NavTab = "discover" | "social" | "matches" | "calls" | "profile";
 
 interface NavigationShellProps {
   activeTab: NavTab;
@@ -62,8 +62,9 @@ export function NavigationShell({
     badge?: number;
   }[] = [
     { id: "discover", label: "Discover", icon: Compass },
-    { id: "feed", label: "Vibe Feed", icon: AudioLines },
-    { id: "chat", label: "Live Chat", icon: MessageCircleHeart, badge: matchCount },
+    { id: "social", label: "Social", icon: Users },
+    { id: "matches", label: "Matches", icon: MessageCircleHeart, badge: matchCount },
+    { id: "calls", label: "Calls & Schedule", icon: CalendarClock },
   ];
 
   function copyUrl() {

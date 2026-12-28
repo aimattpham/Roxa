@@ -22,3 +22,5 @@ evals/history/*.json
 evals/latest_benchmark.md
 *.db
 backend/data/
+.app_window_profile/
+.roxa_logs/

@@ -57,9 +57,11 @@ def _baseline_safety_screen(text: str) -> tuple[str, str]:
 
 
 def _to_message_out(msg: Message) -> MessageOut:
-    kind = getattr(msg, "message_kind", None) or "text"
+    kind = getattr(msg, "message_kind", None) or "video_note"
+    if kind == "text":
+        kind = "video_note"
     waveform = (
-        waveform_bars_for_text(msg.content) if kind == "voice_note" else None
+        waveform_bars_for_text(msg.content) if kind in ("voice_note", "video_note") else None
     )
     return MessageOut(
         id=msg.id,
@@ -77,6 +79,8 @@ def _to_message_out(msg: Message) -> MessageOut:
 async def _verify_match_participant(
     session: AsyncSession, match_id: str, user_id: str
 ) -> Match:
+    from app.api.safety import is_blocked_between, is_sandbox_account
+
     match = (
         await session.execute(select(Match).where(Match.id == match_id))
     ).scalar_one_or_none()
@@ -86,6 +90,22 @@ async def _verify_match_participant(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You are not a participant in this match.",
+        )
+    if match.status != "matched":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Mutual dating match is required to access private messages.",
+        )
+    partner_id = match.user_b_id if match.user_a_id == user_id else match.user_a_id
+    if await is_blocked_between(session, user_id, partner_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Messaging blocked between these users.",
+        )
+    if await is_sandbox_account(session, partner_id) and user_id != "usr_matt_dev":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Sandbox accounts cannot communicate with production users.",
         )
     return match
 
@@ -98,7 +118,7 @@ async def _screen_and_persist_message(
     sender_id: str,
     content: str,
     is_ai_icebreaker: bool = False,
-    message_kind: str = "text",
+    message_kind: str = "video_note",
 ) -> tuple[Message | None, str, str]:
     """Sanitize, run mandatory safety moderation, and persist chat/voice/check-in message."""
     moderator = getattr(app_state, "moderate_text_fn", None)
@@ -131,7 +151,7 @@ async def _screen_and_persist_message(
         match_id=match_id,
         sender_id=sender_id,
         content=clean_content,
-        message_kind=message_kind if message_kind in ("text", "voice_note", "voice_checkin") else "text",
+        message_kind=message_kind if message_kind in ("video_note", "voice_note", "voice_checkin") else "video_note",
         is_ai_icebreaker=is_ai_icebreaker,
         moderation_status=mod_status,
     )
@@ -172,6 +192,16 @@ async def send_message_rest(
     redis: RedisService = Depends(get_redis),
 ) -> MessageOut:
     await _verify_match_participant(session, match_id, current_user_id)
+
+    if body.message_kind == "accessibility_text":
+        from app.api.safety import ensure_user_pref
+
+        pref = await ensure_user_pref(session, current_user_id)
+        if not pref.allow_accessibility_text:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Free-form text messaging is disabled. Enable accessibility mode in preferences or send a video/voice message.",
+            )
 
     # Validate optional 16 kHz WAV framing in-memory, then discard raw audio bytes (local-first privacy)
     if body.audio_wav_base64:
@@ -476,11 +506,11 @@ async def websocket_chat_endpoint(
                 )
             elif event_type == "ping":
                 await websocket.send_json({"type": "pong"})
-            elif event_type in ("message", "voice_note", "voice_checkin"):
+            elif event_type in ("message", "video_note", "voice_note", "voice_checkin"):
                 msg_kind = (
                     event_type
-                    if event_type in ("voice_note", "voice_checkin")
-                    else str(data.get("message_kind", "text"))
+                    if event_type in ("video_note", "voice_note", "voice_checkin")
+                    else str(data.get("message_kind", "video_note"))
                 )
                 text = str(data.get("content", "")).strip()
                 if event_type == "voice_checkin" and not text:

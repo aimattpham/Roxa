@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.core.config import Settings
 from app.core.db import Base, normalize_database_url
 from app.models import entities  # noqa: F401
+from app.models import platform  # noqa: F401
 
 config = context.config
 target_metadata = Base.metadata

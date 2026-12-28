@@ -155,3 +155,9 @@ self-contained demonstration. Configure a real provider, appropriate secrets,
 and a suitably sized machine before serving production AI traffic. Persistent
 Qdrant, database backups, and private network access remain deployment
 requirements. No cloud resources are created by these files.
+## Production AI Engineering & Architecture
+
+- **AI Execution Harness (`backend/app/core/ai_harness.py`, `prompts/registry.yaml`)**: Versioned prompt registry with SHA-256 fingerprints and XML injection boundaries, LRU cosine semantic cache, per-actor USD token budget guardrails, and bounded retry/timeout/tool-call execution (`backend/tests/test_ai_harness.py`).
+- **Evaluation & CI Regression Gates (`evals/`, `.github/workflows/ci.yml`)**: Automated retrieval + DeepEval golden benchmarks gated in CI, plus Playwright zero-typing video/voice E2E verification (`e2e/smoke.spec.ts`).
+- **Infrastructure & GPU Serving (`infra/terraform/`, `k8s/`, `infra/vllm/`)**: AWS ECS Fargate Terraform IaC, Kubernetes Deployment/Service/HPA manifests, and vLLM OpenAI-compatible GPU serving with prefix caching.
+- **Database & Architecture (`alembic/`, `docs/ADR.md`)**: Alembic schema migrations and Architecture Decision Records.

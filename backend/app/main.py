@@ -16,11 +16,18 @@ from app.agents.vibe_graph import VibeMultiAgentEngine
 from app.api import (
     ai,
     auth_profiles,
+    calls,
     chat,
+    compatibility,
     feed,
     matches,
+    monetization,
     observability,
     onboarding,
+    safety,
+    sandbox,
+    scheduling,
+    social,
 )
 from app.api.deps import sync_all_profiles_to_qdrant
 from app.core import metrics
@@ -36,6 +43,7 @@ from app.core.logging_config import get_logger, setup_logging
 from app.core.otel import setup_opentelemetry
 from app.core.redis_service import RedisService
 from app.models import entities as _models  # noqa: F401
+from app.models import platform as _platform_models  # noqa: F401
 from app.providers.factory import provider_chain
 from app.services.embeddings import Embedder, get_embedder
 from app.services.qdrant_service import QdrantVibeService
@@ -228,6 +236,13 @@ def create_app(
     application.include_router(chat.router)
     application.include_router(ai.router)
     application.include_router(observability.router)
+    application.include_router(safety.router)
+    application.include_router(scheduling.router)
+    application.include_router(calls.router)
+    application.include_router(compatibility.router)
+    application.include_router(social.router)
+    application.include_router(monetization.router)
+    application.include_router(sandbox.router)
 
     return application
 

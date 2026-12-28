@@ -1,0 +1,138 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-obsidian: #06060a;
+  --surface-card: rgba(16, 16, 24, 0.86);
+  --surface-elevated: rgba(24, 24, 36, 0.92);
+  --border-hairline: rgba(255, 255, 255, 0.085);
+  --accent-rose: #ff3366;
+  --accent-fuchsia: #d946ef;
+  --accent-cyan: #22d3ee;
+  --accent-gold: #f5c37a;
+}
+
+html,
+body {
+  background-color: var(--bg-obsidian);
+  color: #f4f4f8;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Luxury atmospheric radial backdrop */
+body {
+  background-image:
+    radial-gradient(60% 45% at 12% 0%, rgba(255, 51, 102, 0.14), transparent 65%),
+    radial-gradient(50% 45% at 88% 8%, rgba(168, 85, 247, 0.13), transparent 65%),
+    radial-gradient(45% 40% at 50% 100%, rgba(34, 211, 238, 0.08), transparent 65%);
+  background-attachment: fixed;
+}
+
+/* Luxury glassmorphism primitives */
+.glass-panel {
+  background: linear-gradient(
+    180deg,
+    rgba(22, 22, 33, 0.82) 0%,
+    rgba(12, 12, 19, 0.92) 100%
+  );
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.085);
+}
+
+.glass-elevated {
+  background: linear-gradient(
+    180deg,
+    rgba(26, 26, 40, 0.94) 0%,
+    rgba(13, 13, 21, 0.97) 100%
+  );
+  backdrop-filter: blur(28px) saturate(165%);
+  -webkit-backdrop-filter: blur(28px) saturate(165%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 28px 80px -20px rgba(0, 0, 0, 0.85);
+}
+
+.luxury-card {
+  background: linear-gradient(
+    165deg,
+    rgba(20, 20, 30, 0.92) 0%,
+    rgba(11, 11, 17, 0.96) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow:
+    0 24px 60px -24px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.07);
+}
+
+.luxury-card:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+/* Safe-area spacing for iOS notch / Dynamic Island & Android gesture bar */
+.safe-top {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+}
+
+.safe-bottom {
+  padding-bottom: max(0.65rem, env(safe-area-inset-bottom));
+}
+
+/* Tactile animations */
+@keyframes eqBounce {
+  0%, 100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.animate-eq {
+  animation: eqBounce 0.75s ease-in-out infinite;
+  transform-origin: bottom;
+}
+
+@keyframes subtleFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+.animate-float {
+  animation: subtleFloat 3.5s ease-in-out infinite;
+}
+
+/* Clean minimal scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

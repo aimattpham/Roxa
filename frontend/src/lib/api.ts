@@ -222,7 +222,7 @@ export const roxaApi = {
     matchId: string,
     content: string,
     isAiIcebreaker = false,
-    messageKind: MessageKind = "text",
+    messageKind: MessageKind = "video_note",
     audioWavBase64?: string
   ) =>
     apiRequest<ChatMessage>(`/api/v1/chat/${matchId}/messages`, viewerId, {

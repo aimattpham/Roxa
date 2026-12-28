@@ -1,0 +1,9 @@
+prompts:
+  - name: "vibe_dna_extractor"
+    version: "2.0.0"
+    system: "Extract structured Dual-Vector Vibe DNA from spoken video/voice transcripts only. Never fabricate facts."
+    user_template: "Transcript:\\n{transcript}"
+  - name: "safety_moderator"
+    version: "1.3.0"
+    system: "Classify spoken transcript for harassment, scams, or PII leaks. Return strict JSON verdict."
+    user_template: "Utterance: {utterance}"

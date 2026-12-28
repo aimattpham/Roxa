@@ -11,7 +11,7 @@ from app.schemas.ai import CompatibilityReport, ExtractedVibeDNA
 AppMode = Literal["social", "dating", "both"]
 FeedModeFilter = Literal["social", "dating"]
 PostKind = Literal["moment", "voice_vibe", "hangout"]
-MessageKind = Literal["text", "voice_note", "voice_checkin"]
+MessageKind = Literal["video_note", "voice_note", "voice_checkin", "text", "accessibility_text"]
 
 
 class VibePromptItem(BaseModel):
@@ -265,7 +265,7 @@ class MessageCreateRequest(BaseModel):
 
     content: str = Field(min_length=1, max_length=2000)
     is_ai_icebreaker: bool = False
-    message_kind: MessageKind = "text"
+    message_kind: MessageKind = "video_note"
     audio_wav_base64: str | None = None
 
 
@@ -274,7 +274,7 @@ class MessageOut(BaseModel):
     match_id: str
     sender_id: str
     content: str
-    message_kind: str = "text"
+    message_kind: str = "video_note"
     waveform: list[float] | None = None
     is_ai_icebreaker: bool
     moderation_status: str

@@ -4,31 +4,30 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   BadgeCheck,
   Briefcase,
-  CalendarHeart,
-  Flame,
-  Heart,
+  Crown,
   MapPin,
   Mic,
-  Plus,
   RefreshCw,
   Ruler,
+  ShieldCheck,
   Sparkles,
-  Users,
 } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
+import { CallsAndScheduleView } from "@/components/CallsAndScheduleView";
 import { CompatibilityDrawer } from "@/components/CompatibilityDrawer";
 import { DiscoveryView } from "@/components/DiscoveryView";
 import { LiveChatView } from "@/components/LiveChatView";
 import { NavigationShell, type NavTab } from "@/components/NavigationShell";
 import { PostComposerModal } from "@/components/PostComposerModal";
-import { VibeFeedCard } from "@/components/VibeFeedCard";
+import { SandboxConsoleView } from "@/components/SandboxConsoleView";
+import { SocialDiscoveryView } from "@/components/SocialDiscoveryView";
 import { VoiceOnboardingModal } from "@/components/VoiceOnboardingModal";
 import { roxaApi } from "@/lib/api";
+import { platformApi } from "@/lib/platformApi";
 import type {
   ActiveMode,
   DiscoverCandidate,
   MatchItem,
-  PostKind,
   Profile,
   VibePost,
 } from "@/lib/types";
@@ -39,15 +38,14 @@ export default function HomePage() {
   const [viewer, setViewer] = useState<Profile | null>(null);
   const [activeMode, setActiveMode] = useState<ActiveMode>("dating");
   const [activeTab, setActiveTab] = useState<NavTab>("discover");
-  const [kindFilter, setKindFilter] = useState<PostKind | "all">("all");
 
   const [posts, setPosts] = useState<VibePost[]>([]);
   const [candidates, setCandidates] = useState<DiscoverCandidate[]>([]);
   const [slatePolicy, setSlatePolicy] = useState<string | null>(null);
   const [matches, setMatches] = useState<MatchItem[]>([]);
   const [activeMatchId, setActiveMatchId] = useState<string | null>(null);
+  const [currentTier, setCurrentTier] = useState<string>("free");
 
-  const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [composerOpen, setComposerOpen] = useState<boolean>(false);
   const [onboardingOpen, setOnboardingOpen] = useState<boolean>(false);
@@ -64,16 +62,15 @@ export default function HomePage() {
   const workspaceRequest = useRef(0);
   const matchRequest = useRef(0);
   const loadWorkspace = useCallback(
-    async (uid: string, mode: ActiveMode, kind: PostKind | "all") => {
+    async (uid: string, mode: ActiveMode) => {
       const request = ++workspaceRequest.current;
       try {
-        setLoading(true);
         setError(null);
         const [personaList, me, feedPosts, slateRes, matchList] =
           await Promise.all([
             roxaApi.getPersonas(uid),
             roxaApi.getMe(uid),
-            roxaApi.getFeed(uid, mode, kind === "all" ? undefined : kind),
+            roxaApi.getFeed(uid, mode, undefined),
             roxaApi.getDailySlate(uid, mode, 24),
             roxaApi.getMatches(uid),
           ]);
@@ -89,6 +86,10 @@ export default function HomePage() {
             ? prev
             : matchList[0]?.id || null
         );
+        platformApi
+          .getTiers(uid)
+          .then((t) => setCurrentTier(t.current_tier))
+          .catch(() => {});
       } catch (err) {
         if (request !== workspaceRequest.current) return;
         setError(
@@ -96,16 +97,14 @@ export default function HomePage() {
             ? err.message
             : "Could not connect to Roxa backend. Make sure FastAPI is running on port 8000."
         );
-      } finally {
-        if (request === workspaceRequest.current) setLoading(false);
       }
     },
     []
   );
 
   useEffect(() => {
-    loadWorkspace(viewerId, activeMode, kindFilter);
-  }, [viewerId, activeMode, kindFilter, loadWorkspace]);
+    loadWorkspace(viewerId, activeMode);
+  }, [viewerId, activeMode, loadWorkspace]);
 
   const onlineCount = useMemo(
     () =>
@@ -113,26 +112,42 @@ export default function HomePage() {
     [personas, viewerId]
   );
 
-  async function handleSparkAndChat(targetUserId: string, introText?: string) {
+  async function handleSparkAndChat(
+    targetUserId: string,
+    introText?: string,
+    messageKind: "video_note" | "voice_note" = "voice_note"
+  ) {
     const request = ++matchRequest.current;
     try {
-      const existing = matches.find(m => m.partner.user_id === targetUserId && m.status === "matched" && m.mode === activeMode);
-      const match = existing || await roxaApi.sparkUser(viewerId, targetUserId, activeMode);
+      const existing = matches.find(
+        (m) =>
+          m.partner.user_id === targetUserId &&
+          m.status === "matched" &&
+          m.mode === activeMode
+      );
+      const match =
+        existing || (await roxaApi.sparkUser(viewerId, targetUserId, activeMode));
       if (request !== matchRequest.current) return;
       window.scrollTo(0, 0);
       setMatches((prev) => [match, ...prev.filter((m) => m.id !== match.id)]);
       setActiveMatchId(match.id);
-      setActiveTab("chat");
+      setActiveTab("matches");
       setCompatTargetId(null);
 
       if (introText) {
-        await roxaApi.sendMessage(viewerId, match.id, introText, true);
+        await roxaApi.sendMessage(
+          viewerId,
+          match.id,
+          introText,
+          false,
+          messageKind
+        );
         showToast(
-          `Sparked & sent your hangout plan to ${match.partner.display_name}!`
+          `Sent ${messageKind === "video_note" ? "video" : "voice"} reply to ${match.partner.display_name}!`
         );
       } else {
         showToast(
-          `Matched with ${match.partner.display_name} (${match.vibe_score}% Vibe)!`
+          `Matched with ${match.partner.display_name} (${match.vibe_score}% Alignment)!`
         );
       }
     } catch (err) {
@@ -141,8 +156,6 @@ export default function HomePage() {
       );
     }
   }
-
-  const isDating = activeMode === "dating";
 
   return (
     <div className="min-h-screen pb-24 lg:pb-10 lg:pl-64">
@@ -165,13 +178,11 @@ export default function HomePage() {
         onOpenVoiceOnboarding={() => setOnboardingOpen(true)}
       />
 
-      {/* Main Content Container */}
       <main
         className={`mx-auto px-4 pt-5 sm:px-6 lg:pt-7 ${
-          activeTab === "chat" ? "max-w-6xl" : "max-w-5xl"
+          activeTab === "matches" ? "max-w-6xl" : "max-w-5xl"
         }`}
       >
-        {/* Global Toast */}
         {toast && (
           <div className="fixed right-5 top-5 z-50 flex items-center gap-2 rounded-2xl border border-coral-soft/35 bg-[#1E1915]/95 px-4 py-3 text-xs font-semibold text-ivory shadow-2xl backdrop-blur-xl">
             <Sparkles className="h-4 w-4 text-coral-soft" />
@@ -179,16 +190,18 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* Error Banner */}
         {error && (
-          <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-coral/40 bg-coral/10 p-4 text-xs text-coral-pale">
+          <div
+            role="alert"
+            className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-coral/40 bg-coral/10 p-4 text-xs text-coral-pale"
+          >
             <div>
               <p className="font-semibold">Backend Connection Issue</p>
               <p className="mt-0.5 text-coral-pale/80">{error}</p>
             </div>
             <button
               type="button"
-              onClick={() => loadWorkspace(viewerId, activeMode, kindFilter)}
+              onClick={() => loadWorkspace(viewerId, activeMode)}
               className="inline-flex items-center gap-1.5 rounded-xl bg-coral/25 px-3 py-1.5 font-semibold text-ivory hover:bg-coral/35"
             >
               <RefreshCw className="h-3.5 w-3.5" />
@@ -197,21 +210,39 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* 1. DISCOVER TAB (Default Hero Experience — All 24 Women) */}
+        {/* TAB 1: DISCOVER */}
         {activeTab === "discover" && (
           <DiscoveryView
             candidates={candidates}
             viewerId={viewerId}
             activeMode={activeMode}
             antiScrollPolicy={slatePolicy}
-            onSparkAndChat={(uid) => handleSparkAndChat(uid)}
+            onSparkAndChat={(uid, intro, kind) =>
+              handleSparkAndChat(uid, intro, kind)
+            }
             onOpenCompatibility={(uid) => setCompatTargetId(uid)}
             onOpenVoiceOnboarding={() => setOnboardingOpen(true)}
           />
         )}
 
-        {/* 2. LIVE MATCHES & CHAT TAB */}
-        {activeTab === "chat" && (
+        {/* TAB 2: OPTIONAL SOCIAL DISCOVERY */}
+        {activeTab === "social" && (
+          <SocialDiscoveryView
+            viewerId={viewerId}
+            posts={posts}
+            onPostUpdated={(updated) =>
+              setPosts((prev) =>
+                prev.map((p) => (p.id === updated.id ? updated : p))
+              )
+            }
+            onOpenCompatibility={(uid) => setCompatTargetId(uid)}
+            onOpenComposer={() => setComposerOpen(true)}
+            onToast={showToast}
+          />
+        )}
+
+        {/* TAB 3: MATCHES & VIDEO/VOICE MESSAGING */}
+        {activeTab === "matches" && (
           <LiveChatView
             key={viewerId + ":" + activeMatchId}
             viewer={viewer}
@@ -224,142 +255,20 @@ export default function HomePage() {
           />
         )}
 
-        {/* 3. VIBE FEED TAB */}
-        {activeTab === "feed" && (
-          <div className="mx-auto max-w-3xl space-y-5">
-            {/* Hero Header */}
-            <div
-              className={`relative overflow-hidden rounded-[2rem] border p-5 sm:p-6 ${
-                isDating
-                  ? "border-coral/25 bg-gradient-to-br from-coral/15 via-coral-deep/10 to-[#151210]"
-                  : "border-champagne/25 bg-gradient-to-br from-champagne-deep/15 via-coral-deep/10 to-[#151210]"
-              }`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-taupe-soft">
-                    {isDating ? (
-                      <>
-                        <Heart className="h-3.5 w-3.5 text-coral-soft" />
-                        Dating Mode • Live Local Chemistry
-                      </>
-                    ) : (
-                      <>
-                        <Users className="h-3.5 w-3.5 text-champagne" />
-                        Social Mode • Spontaneous Hangouts
-                      </>
-                    )}
-                  </div>
-                  <h1 className="mt-1.5 text-2xl font-extrabold tracking-tight text-ivory">
-                    {isDating ? "Vibe Feed & Voice Drops" : "Local Crew Plans"}
-                  </h1>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setOnboardingOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-2xl border border-champagne/35 bg-coral-deep/15 px-3.5 py-2.5 text-xs font-bold text-ivory hover:bg-coral-deep/25"
-                  >
-                    <Mic className="h-3.5 w-3.5 text-champagne-soft" />
-                    Voice DNA
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setComposerOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-coral px-4 py-2.5 text-xs font-bold text-ivory shadow-coral transition hover:bg-coral-soft active:scale-95"
-                  >
-                    <Plus className="h-4 w-4" />
-                    New Vibe / Voice Note
-                  </button>
-                </div>
-              </div>
-
-              {/* Filter Pills */}
-              <div className="no-scrollbar mt-4 flex gap-2 overflow-x-auto">
-                {(
-                  [
-                    { id: "all", label: "All Vibes", icon: Flame },
-                    { id: "hangout", label: "Live Hangouts", icon: CalendarHeart },
-                    { id: "voice_vibe", label: "Voice Vibes", icon: Mic },
-                    { id: "moment", label: "Moments", icon: Sparkles },
-                  ] as const
-                ).map((f) => {
-                  const Icon = f.icon;
-                  const active = kindFilter === f.id;
-                  return (
-                    <button
-                      key={f.id}
-                      type="button"
-                      onClick={() => setKindFilter(f.id)}
-                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
-                        active
-                          ? "border-ivory/30 bg-ivory text-espresso"
-                          : "border-ivory/10 bg-espresso/30 text-taupe-soft hover:text-ivory"
-                      }`}
-                    >
-                      <Icon className="h-3.5 w-3.5" />
-                      {f.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {loading && posts.length === 0 ? (
-              <div className="space-y-4">
-                {[1, 2, 3].map((n) => (
-                  <div
-                    key={n}
-                    className="skeleton h-64 rounded-[2rem] border border-ivory/[0.06]" aria-hidden="true"
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="space-y-5">
-                {posts.length === 0 && (
-                  <div className="luxury-card flex flex-col items-center rounded-[2rem] p-12 text-center">
-                    <h2 className="font-display text-2xl font-semibold text-ivory">No vibes here yet</h2>
-                    <p className="mt-2 max-w-sm text-sm leading-relaxed text-taupe">
-                      Be the first voice in this feed. Drop a plan, a moment, or a voice note and let people match your energy.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setComposerOpen(true)}
-                      className="mt-5 inline-flex items-center gap-2 rounded-full bg-coral px-6 py-3 text-sm font-bold text-ivory shadow-coral transition hover:bg-coral-soft active:scale-95"
-                    >
-                      <Plus className="h-4 w-4" />
-                      New Vibe / Voice Note
-                    </button>
-                  </div>
-                )}
-                {posts.map((post) => (
-                  <VibeFeedCard
-                    key={post.id}
-                    post={post}
-                    viewerId={viewerId}
-                    activeMode={activeMode}
-                    onPostUpdated={(updated) =>
-                      setPosts((prev) =>
-                        prev.map((p) => (p.id === updated.id ? updated : p))
-                      )
-                    }
-                    onOpenCompatibility={(uid) => setCompatTargetId(uid)}
-                    onStartChatWithUser={(uid) => handleSparkAndChat(uid)}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
+        {/* TAB 4: CALLS & SMART SCHEDULE */}
+        {activeTab === "calls" && (
+          <CallsAndScheduleView
+            viewerId={viewerId}
+            matches={matches}
+            onToast={showToast}
+          />
         )}
 
-        {/* 4. MY VIBE PROFILE TAB */}
+        {/* TAB 5: MY PROFILE + SUBSCRIPTIONS + DEVELOPER AI DATING SANDBOX */}
         {activeTab === "profile" && viewer && (
-          <div className="mx-auto max-w-3xl space-y-6">
+          <div className="mx-auto max-w-4xl space-y-6">
             <div className="luxury-card relative overflow-hidden rounded-[2rem]">
-              <div
-                className="h-36 bg-gradient-to-r from-coral-deep/80 via-coral/60 to-champagne/50"
-              />
+              <div className="h-32 bg-gradient-to-r from-coral-deep/80 via-coral/60 to-champagne/50" />
               <div className="px-6 pb-6">
                 <div className="-mt-12 flex flex-wrap items-end justify-between gap-4">
                   <div className="flex items-end gap-4">
@@ -406,7 +315,7 @@ export default function HomePage() {
                     className="inline-flex items-center gap-1.5 rounded-2xl bg-gradient-to-r from-coral to-coral-deep px-4 py-2.5 text-xs font-bold text-ivory shadow-lg shadow-coral/25"
                   >
                     <Mic className="h-3.5 w-3.5" />
-                    Re-Record Voice Vibe DNA
+                    Record Intro Video &amp; Voice DNA
                   </button>
                 </div>
 
@@ -424,50 +333,59 @@ export default function HomePage() {
                     </span>
                   ))}
                 </div>
-
-                {viewer.vibe_dna && (
-                  <div className="mt-6 grid gap-3 sm:grid-cols-2">
-                    <div className="rounded-2xl border border-coral/25 bg-coral/[0.07] p-4">
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-coral-pale">
-                        Who I Am (Vector 1)
-                      </div>
-                      <p className="mt-1.5 text-xs leading-relaxed text-ivory-dim">
-                        {viewer.vibe_dna.who_i_am_summary}
-                      </p>
-                    </div>
-                    <div className="rounded-2xl border border-champagne/25 bg-champagne-deep/[0.07] p-4">
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-champagne-soft">
-                        Who I Vibe With (Vector 2)
-                      </div>
-                      <p className="mt-1.5 text-xs leading-relaxed text-ivory-dim">
-                        {viewer.vibe_dna.who_i_vibe_with_summary}
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                <div className="mt-6 grid gap-3 sm:grid-cols-2">
-                  {viewer.vibe_prompts.map((prompt, idx) => (
-                    <div
-                      key={idx}
-                      className="rounded-2xl border border-ivory/[0.08] bg-ivory/[0.03] p-4"
-                    >
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-coral-pale">
-                        {prompt.question}
-                      </div>
-                      <p className="mt-1.5 text-sm leading-relaxed text-ivory">
-                        {prompt.answer}
-                      </p>
-                    </div>
-                  ))}
-                </div>
               </div>
             </div>
+
+            {/* Subscription Tiers (Sandbox Billing) */}
+            <section className="luxury-card rounded-[2rem] border border-ivory/10 p-5 sm:p-6 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="flex items-center gap-2 text-sm font-bold text-ivory">
+                  <Crown className="h-4 w-4 text-champagne" />
+                  Roxa Membership (Sandbox Billing · Current: {currentTier.toUpperCase()})
+                </h3>
+                <span className="inline-flex items-center gap-1 text-[11px] text-sage-soft">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  Matched messaging, calls &amp; safety are always free
+                </span>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                {(
+                  [
+                    ["free", "Free", "$0/mo", "Core discovery, voice/video messaging, live calls & safety"],
+                    ["plus", "Roxa Plus", "$14.99/mo", "Private saved profiles, advanced filters & scheduling tools"],
+                    ["premium", "Roxa Premium", "$24.99/mo", "Incoming likes, travel mode, incognito & deep explanations"],
+                  ] as const
+                ).map(([tier, label, price, desc]) => (
+                  <button
+                    key={tier}
+                    type="button"
+                    onClick={async () => {
+                      const res = await platformApi.sandboxUpgrade(viewerId, tier);
+                      setCurrentTier(res.subscription_tier);
+                      showToast(`Sandbox tier switched to ${label}`);
+                    }}
+                    className={`rounded-2xl border p-4 text-left transition ${
+                      currentTier === tier
+                        ? "border-coral bg-coral/15"
+                        : "border-ivory/10 bg-ivory/[0.03] hover:border-ivory/25"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-xs font-bold text-ivory">
+                      <span>{label}</span>
+                      <span className="text-champagne-soft">{price}</span>
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-taupe">{desc}</p>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            {/* Developer-Only Private AI Dating Sandbox */}
+            <SandboxConsoleView viewerId={viewerId} onToast={showToast} />
           </div>
         )}
       </main>
 
-      {/* Modals & Drawers */}
       <PostComposerModal
         open={composerOpen}
         onClose={() => setComposerOpen(false)}
@@ -475,8 +393,8 @@ export default function HomePage() {
         defaultMode={activeMode}
         onCreated={(post) => {
           setPosts((prev) => [post, ...prev]);
-          setActiveTab("feed");
-          showToast("Published to Roxa Vibe Feed!");
+          setActiveTab("social");
+          showToast("Published to Roxa Social!");
         }}
       />
 
@@ -487,10 +405,8 @@ export default function HomePage() {
         activeMode={activeMode}
         onCompleted={(updatedProfile) => {
           setViewer(updatedProfile);
-          showToast(
-            "Dual-Vector Vibe DNA updated! Re-ranking your 24 matches..."
-          );
-          loadWorkspace(viewerId, activeMode, kindFilter);
+          showToast("Video & Voice Vibe DNA updated!");
+          loadWorkspace(viewerId, activeMode);
         }}
       />
 

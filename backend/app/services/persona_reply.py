@@ -238,7 +238,7 @@ def _craft_smart_offline_reply(
             "honestly love that you actually suggest real plans instead of endless texting. Let's lock in a time — are you free after 7:30?",
         ]
         reply = _pick_unused(options, prior_partner_msgs, seed_key)
-        kind = "voice_note" if turn_number % 3 == 0 else "text"
+        kind = "voice_note" if turn_number % 3 == 0 else "video_note"
     # 4. Flirting / compliments / cute / gorgeous / hot / vibe
     elif any(
         k in lower
@@ -266,7 +266,7 @@ def _craft_smart_offline_reply(
             f"haha okay you're smooth, I'll give you that. Now let's see if you're just as charming over a drink in {neighborhood}.",
         ]
         reply = _pick_unused(options, prior_partner_msgs, seed_key)
-        kind = "text"
+        kind = "video_note"
     # 5. Music / movies / art / work / questions ("?")
     elif "?" in msg or any(
         k in lower
@@ -283,7 +283,7 @@ def _craft_smart_offline_reply(
             f"haha I love that you asked! I'm usually somewhere around {neighborhood} hunting down the best {first_tag}. What's your ideal no-plans Saturday look like?",
         ]
         reply = _pick_unused(options, prior_partner_msgs, seed_key)
-        kind = "voice_note" if turn_number % 4 == 1 else "text"
+        kind = "voice_note" if turn_number % 4 == 1 else "video_note"
     # 6. Casual greeting or open banter
     else:
         options = [
@@ -293,7 +293,7 @@ def _craft_smart_offline_reply(
             "not gonna lie, you're way more fun to talk to than 99% of my inbox. Give me the honest answer — what made you spark on my profile first?",
         ]
         reply = _pick_unused(options, prior_partner_msgs, seed_key)
-        kind = "voice_note" if turn_number % 4 == 2 else "text"
+        kind = "voice_note" if turn_number % 4 == 2 else "video_note"
 
     if is_lowercase_persona and reply:
         reply = reply[0].lower() + reply[1:]
@@ -361,7 +361,7 @@ async def _run_persona_reply(
         }
 
         reply_text = ""
-        reply_kind = "text"
+        reply_kind = "video_note"
 
         # Try real LLM if a non-fake provider is configured
         if settings.llm_provider.strip().lower() != "fake":
@@ -442,7 +442,7 @@ async def _run_persona_reply(
             content=msg.content,
             message_kind=reply_kind,
             waveform=waveform_bars_for_text(msg.content)
-            if reply_kind == "voice_note"
+            if reply_kind in ("voice_note", "video_note")
             else None,
             is_ai_icebreaker=False,
             moderation_status="clean",

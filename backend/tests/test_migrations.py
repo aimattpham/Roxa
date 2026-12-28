@@ -10,12 +10,13 @@ from sqlalchemy import create_engine, inspect
 
 from app.core.db import Base, normalize_database_url
 from app.models import entities  # noqa: F401
+from app.models import platform  # noqa: F401
 
 
 def test_migration_round_trip(tmp_path):
     cfg = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["0001"]
+    assert script.get_heads() == ["0002"]
     engine = create_engine(f"sqlite:///{tmp_path / 'migration.db'}")
     try:
         with engine.begin() as conn:

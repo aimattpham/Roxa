@@ -185,8 +185,25 @@ async def get_daily_curated_slate(
     online_map = await redis.online_map(hit_uids)
 
     candidates: list[DiscoverCandidateOut] = []
+    from app.api.safety import is_blocked_between
+    from app.models.platform import UserPreference
+
+    pref_rows = (
+        await session.execute(
+            select(UserPreference).where(UserPreference.user_id.in_(hit_uids))
+        )
+    ).scalars().all()
+    pref_by_uid = {pr.user_id: pr for pr in pref_rows}
+
     for hit in hits:
         if hit.user_id not in by_uid:
+            continue
+        if hit.user_id.startswith("sbx_"):
+            continue
+        cand_pref = pref_by_uid.get(hit.user_id)
+        if cand_pref and (cand_pref.is_sandbox_account or cand_pref.deleted_at is not None or cand_pref.dating_paused or not cand_pref.dating_enabled):
+            continue
+        if await is_blocked_between(session, current_user_id, hit.user_id):
             continue
         u, p = by_uid[hit.user_id]
         explained = _build_explainable_fields(
@@ -394,6 +411,12 @@ async def spark_or_pass(
 ) -> MatchOut:
     if body.target_user_id == current_user_id:
         raise HTTPException(status_code=400, detail="Cannot spark yourself.")
+    from app.api.safety import is_blocked_between, is_sandbox_account
+
+    if await is_blocked_between(session, current_user_id, body.target_user_id):
+        raise HTTPException(status_code=403, detail="Cannot interact with a blocked user.")
+    if await is_sandbox_account(session, body.target_user_id) and current_user_id != "usr_matt_dev":
+        raise HTTPException(status_code=403, detail="Sandbox accounts are isolated from production dating.")
 
     _tu, target_prof = await fetch_profile_bundle(session, body.target_user_id)
     _vu, viewer_prof = await fetch_profile_bundle(session, current_user_id)

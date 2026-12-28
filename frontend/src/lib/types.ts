@@ -1,7 +1,7 @@
 export type AppMode = "social" | "dating" | "both";
 export type ActiveMode = "dating" | "social";
 export type PostKind = "moment" | "voice_vibe" | "hangout";
-export type MessageKind = "text" | "voice_note" | "voice_checkin";
+export type MessageKind = "video_note" | "voice_note" | "voice_checkin" | "text";
 
 export interface VibePromptItem {
   question: string;
